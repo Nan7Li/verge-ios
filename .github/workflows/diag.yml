@@ -5,13 +5,21 @@ concurrency: {group: "diag-${{ github.ref }}", cancel-in-progress: true}
 jobs:
   bench:
     runs-on: macos-26
-    timeout-minutes: 8
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Concord's own build
+      - uses: actions/cache@v4
+        with: {path: build/concord-ios, key: concord-ios-c6d556a}
+      - name: Concord's iOS library for this Mac
         run: |
-          mkdir -p build/core; cd build
-          base=https://github.com/concord-net/concord/releases/download/v0.1.1%2B3; file=concord-v0.1.1.3-aarch64-apple-darwin
-          curl -fsSLO "$base/$file" -O "$base/SHA256SUMS"; grep " $file\$" SHA256SUMS | shasum -a 256 -c -; mv $file concord; chmod +x concord
-          for f in geoip.metadb geosite.dat; do curl -fsSL -o core/$f "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/$f"; done
-      - run: CORE=concord bash tools/bench.sh gvisor
+          mkdir -p build/core
+          for f in geoip.metadb geosite.dat; do curl -fsSL -o build/core/$f "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/$f"; done
+          [ ! -f build/libconcord_ios.a ] && [ ! -f build/concord-ios ] || exit 0
+          git init -q build/src; cd build/src
+          git fetch -q --depth 1 https://github.com/concord-net/concord c6d556a108df6e2127832515b945c9c2cc086fa1; git checkout -q FETCH_HEAD
+          # The allocator of the iPhone build.
+          perl -pi -e 's/all\(target_os = "ios", not\(target_abi = "sim"\)\)/target_vendor = "apple"/g' bins/ios/Cargo.toml bins/ios/src/lib.rs
+          grep -n "target_vendor" bins/ios/Cargo.toml bins/ios/src/lib.rs
+          cargo build --release -p concord-ios 2>&1 | tail -5
+          cc -O2 -o ../concord-ios ../../tools/concord-bench.c target/release/libconcord_ios.a -lc++ -lresolv -liconv -framework Security -framework CoreFoundation -framework SystemConfiguration
+      - run: CORE=concord-ios bash tools/bench.sh gvisor

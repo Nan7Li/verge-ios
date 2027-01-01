@@ -22,7 +22,20 @@ J
 node "$dir/net.js" web "$dir" & web=$!
 node "$dir/net.js" proxy & proxy=$!
 mkfifo "$dir/in"
-if [ "${CORE:-}" = concord ]; then
+if [ "${CORE:-}" = concord-ios ]; then
+  name=concord-ios
+  sudo build/concord-ios < "$dir/in" > "$dir/log" 2>&1 &
+  exec 9> "$dir/in"
+  ask() { echo "{\"id\":$1,\"method\":\"$2\",\"params\":$3}" >&9; sleep "${4:-0.3}"; }
+  sleep 1
+  ask 1 core.hello '{"protocol":{"min":1,"max":1},"client":{"name":"bench","version":"0"}}'
+  ask 2 core.init "{\"home\":\"$dir\"}"
+  ask 3 config.apply "{\"source\":{\"whole\":{\"path\":\"$dir/config.json\",\"selection\":{\"Main\":\"real\"}}}}" 2
+  ask 4 engine.start '{}'
+  ask 5 tun.start '{"source":{"kind":"inherited","handle":$H},"mtu":4064,"address":["172.19.0.1/30"],"dns":["172.19.0.2"]}' 1
+  cut -c1-400 "$dir/log"
+  echo "no profile for this core" | tee "$dir/idle.txt" "$dir/busy.txt" "$dir/second.txt" > /dev/null
+elif [ "${CORE:-}" = concord ]; then
   name=concord
   node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f));Object.assign(c,{"external-controller":"127.0.0.1:19190",secret:"test",dns:{enable:true,"enhanced-mode":"fake-ip",nameserver:["223.5.5.5"]},tun:{enable:true,device:"utun123",mtu:4064,"auto-route":false,"auto-detect-interface":false,"inet4-address":["172.19.0.1/30"]}});require("fs").writeFileSync(f,JSON.stringify(c))' "$dir/config.json"
   cp "$dir/config.json" "$dir/config.yaml"
@@ -35,7 +48,7 @@ else
   exec 9> "$dir/in"
 fi
 trap 'sudo pkill -x $name; kill $web $proxy 2>/dev/null; true' EXIT
-for _ in $(seq 60); do curl -fs -H 'Authorization: Bearer test' http://127.0.0.1:19190/version >/dev/null && break; sleep .5; done
+[ $name = concord-ios ] || for _ in $(seq 60); do curl -fs -H 'Authorization: Bearer test' http://127.0.0.1:19190/version >/dev/null && break; sleep .5; done
 core=$(pgrep -x $name | tail -1)
 [ -n "$core" ] || { cat "$dir/log"; exit 1; }
 sudo route -qn add -net 11.11.11.0/24 -interface $VERGE_TUN_NAME
@@ -56,7 +69,9 @@ for pid in "${pids[@]}"; do wait "$pid" || { tail -20 "$dir/log"; exit 1; }; don
 echo "cpu off" >&9
 echo "1.6 GB in $(node -p "((Date.now()-$start)/1000).toFixed(1)") s, $(node -p "($(seconds)-$before).toFixed(1)") s of CPU"
 size "after the downloads"; peak downloads
-if [ $name = concord ]; then
+if [ $name = concord-ios ]; then
+  ask 6 config.apply "{\"source\":{\"whole\":{\"path\":\"$dir/config.json\",\"selection\":{\"Main\":\"real\"}}}}" 3
+elif [ $name = concord ]; then
   node -e 'console.log(JSON.stringify({payload:require("fs").readFileSync(process.argv[1],"utf8")}))' "$dir/config.json" > "$dir/put"
   curl -fsS -X PUT -H 'Authorization: Bearer test' -H 'Content-Type: application/json' --data-binary @"$dir/put" 'http://127.0.0.1:19190/configs?force=true'
 else

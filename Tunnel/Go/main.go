@@ -133,7 +133,7 @@ func takeList(name string, body io.Reader) error {
 	} else {
 		loader, err := geodata.GetGeoDataLoader("memconservative")
 		if err == nil {
-			_, err = loader.LoadSiteByPath(name+".new", "cn")
+			_, err = loader.LoadSiteByPath(name+".new", "private")
 		}
 		if err != nil {
 			return err

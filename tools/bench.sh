@@ -17,7 +17,7 @@ cat > "$dir/net.js" <<'J'
 const http=require("http"),net=require("net"),fs=require("fs");
 if(process.argv[2]=="web")http.createServer((q,r)=>q.url=="/big"?fs.createReadStream(process.argv[3]+"/big",{highWaterMark:1<<20}).pipe(r):r.write("x")).listen(19191,"127.0.0.1");
 if(process.argv[2]=="proxy")http.createServer().on("connect",(q,a)=>{const b=net.connect(19191,"127.0.0.1",()=>{a.write("HTTP/1.1 200 OK\r\n\r\n");a.pipe(b).pipe(a)});a.on("error",()=>b.destroy());b.on("error",()=>a.destroy())}).listen(19192,"127.0.0.1");
-if(process.argv[2]=="idle"){let n=0;for(let i=0;i<300;i++)net.connect(19191,"198.51.100."+(1+i%200)).on("connect",function(){this.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n")}).on("data",()=>{if(++n==300)console.log("300 open")}).on("error",e=>console.log(e.message));setTimeout(()=>process.exit(),+process.argv[3]*1000)}
+if(process.argv[2]=="idle"){let n=0;for(let i=0;i<300;i++)net.connect(19191,"11.11.11."+(1+i%200)).on("connect",function(){this.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n")}).on("data",()=>{if(++n==300)console.log("300 open")}).on("error",e=>console.log(e.message));setTimeout(()=>process.exit(),+process.argv[3]*1000)}
 J
 node "$dir/net.js" web "$dir" & web=$!
 node "$dir/net.js" proxy & proxy=$!
@@ -27,7 +27,7 @@ exec 9> "$dir/in"
 trap 'sudo pkill -x verge-core; kill $web $proxy 2>/dev/null; true' EXIT
 for _ in $(seq 60); do curl -fs -H 'Authorization: Bearer test' http://127.0.0.1:19190/version >/dev/null && break; sleep .5; done
 core=$(pgrep -x verge-core | tail -1)
-sudo route -qn add -net 198.51.100.0/24 -interface $VERGE_TUN_NAME
+sudo route -qn add -net 11.11.11.0/24 -interface $VERGE_TUN_NAME
 size() { echo "$1: $(sudo footprint -p $core | grep -oE "Footprint: [0-9.]+ [KMG]B" | head -1)"; }
 peak() { echo "peak, $1: $(sudo footprint -p $core | grep -oE "phys_footprint_peak: .*")"; }
 heap() { echo "heap $dir/$1" >&9; sleep 1.5; echo "$1: $(cat "$dir/$1.txt")"; }
@@ -39,7 +39,7 @@ node "$dir/net.js" idle 6 & idle=$!
 sleep 3; size "300 connections"; heap busy; wait $idle; sleep 1; size "after them"
 before=$(seconds); start=$(node -p 'Date.now()')
 echo "cpu $dir/cpu" >&9
-pids=(); for i in 1 2 3 4 5 6 7 8; do curl -fsS -m 60 -o /dev/null http://198.51.100.$i:19191/big & pids+=($!); done
+pids=(); for i in 1 2 3 4 5 6 7 8; do curl -fsS -m 60 -o /dev/null http://11.11.11.$i:19191/big & pids+=($!); done
 sleep 1; size "8 downloads"
 for pid in "${pids[@]}"; do wait "$pid" || { tail -20 "$dir/log"; exit 1; }; done
 echo "cpu off" >&9

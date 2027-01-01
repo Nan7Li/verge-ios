@@ -1,10 +1,10 @@
 name: Diag
-on: {push: {branches: [memory]}}
+on: {push: {branches: [memory, memory-base]}}
 permissions: {contents: read}
-concurrency: {group: diag, cancel-in-progress: true}
+concurrency: {group: "diag-${{ github.ref }}", cancel-in-progress: true}
 jobs:
   bench:
-    strategy: {fail-fast: false, matrix: {stack: [gvisor, mips, mixed]}}
+    strategy: {fail-fast: false, matrix: {stack: [gvisor]}}
     runs-on: macos-26
     timeout-minutes: 12
     steps:

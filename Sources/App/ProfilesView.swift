@@ -26,7 +26,9 @@ struct ProfilesView: View {
                         Button(L("新增配置")) { adding = true }.buttonStyle(.borderedProminent)
                     }
                     .row().listRowSeparator(.hidden)
-                } else {
+                }
+                NavigationLink { PoolView() } label: { Label(L("節點池"), systemImage: "square.stack.3d.up").badge(library.manualNodes.count) }.row()
+                if !library.profiles.isEmpty {
                     NavigationLink { LayerView(title: L("全局覆寫"), profile: nil) } label: {
                         Label(L("全局覆寫"), systemImage: "slider.horizontal.3").badge(library.global.count)
                     }
@@ -79,7 +81,7 @@ private struct ProfileRow: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(spacing: 6) {
                             Text(profile.name).font(.body.weight(.semibold)).lineLimit(1)
-                            if profile.url == nil { Tag(text: L("本地")) }
+                            if profile.recipe != nil { Tag(text: L("組合")) } else if profile.url == nil { Tag(text: L("本地")) }
                         }
                         Text(L("\(profile.nodes + profile.providers) 個節點來源 · \(profile.groups) 個代理組 · \(profile.rules) 條規則")).font(.caption).foregroundStyle(Theme.secondary)
                         if let usage = profile.usage, usage.total > 0 {
@@ -178,6 +180,7 @@ private struct ProfileDetail: View {
     let id: UUID
     @State private var name = ""
     @State private var url = ""
+    @State private var composing = false
 
     var body: some View {
         if let profile = library.profiles.first(where: { $0.id == id }) {
@@ -192,6 +195,7 @@ private struct ProfileDetail: View {
                     }
                 }
                 Section {
+                    if profile.recipe != nil { Button(L("修改組合"), systemImage: "square.stack.3d.up") { composing = true } }
                     NavigationLink(L("覆寫與腳本")) { LayerView(title: L("覆寫與腳本"), profile: id) }.badge(profile.layer.count)
                     NavigationLink(L("原始內容")) { SourceView(id: id) }
                     NavigationLink(L("最終配置")) { ResultView(id: id) }
@@ -204,6 +208,9 @@ private struct ProfileDetail: View {
             }
             .scrollContentBackground(.hidden).background(Theme.frame.ignoresSafeArea())
             .navigationTitle(profile.name).navigationBarTitleDisplayMode(.inline)
+            .sheet(isPresented: $composing, onDismiss: { name = library.profiles.first { $0.id == id }?.name ?? name }) {
+                if let recipe = profile.recipe { ComposeView(recipe: recipe, id: id, name: profile.name) }
+            }
             .onAppear { name = profile.name; url = profile.url ?? "" }
             .onDisappear(perform: save)
         }

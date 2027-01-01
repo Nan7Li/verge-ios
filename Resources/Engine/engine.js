@@ -376,22 +376,48 @@ var engine = (() => {
       else if (Array.isArray(value.proxies)) proxies = value.proxies
       else fail('not-a-configuration')
     }
+    unique(proxies)
+    const config = simpleConfig(proxies, 'china')
+    return { text: dump(config), skipped, ...count(config) }
+  }
+
+  function unique(proxies) {
     const used = new Set(builtIn.concat('Proxy', 'Auto'))
     for (const p of proxies) { const base = p.name || autoName(p); let n = 2; p.name = base; while (used.has(p.name)) p.name = `${base} ${n++}`; used.add(p.name) }
+  }
+  function simpleConfig(proxies, rules) {
     const names = proxies.map(p => p.name)
-    const config = {
+    return {
       proxies,
       'proxy-groups': [
         { name: 'Proxy', type: 'select', proxies: ['Auto', ...names, 'DIRECT'] },
         { name: 'Auto', type: 'url-test', proxies: names, url: 'https://www.gstatic.com/generate_204', interval: 300 },
       ],
-      rules: ['GEOIP,private,DIRECT,no-resolve', 'GEOSITE,cn,DIRECT', 'GEOIP,CN,DIRECT', 'MATCH,Proxy'],
+      rules: ['GEOIP,private,DIRECT,no-resolve', ...(rules === 'china' ? ['GEOSITE,cn,DIRECT', 'GEOIP,CN,DIRECT'] : []), 'MATCH,Proxy'],
     }
-    return { text: dump(config), skipped, ...count(config) }
+  }
+
+  // MARK: Node pool
+
+  /** The static nodes of a configuration, a list of nodes or links. Nodes of providers are only known to the core. */
+  function nodes(text) {
+    const value = load(importText(text).text)
+    return { nodes: (value.proxies || []).filter(p => isMap(p) && p.name && p.type).map(p => ({
+      name: String(p.name), type: String(p.type), address: p.server === undefined ? '' : p.port === undefined ? String(p.server) : `${p.server}:${p.port}`, definition: JSON.stringify(p) })) }
+  }
+  /** input: { items: [{ definition, name, dialer: index or null }], rules: 'china' | 'all' } */
+  function compose(input) {
+    if (!input.items.length) fail('choose at least one node')
+    const proxies = input.items.map(item => { const p = JSON.parse(item.definition); p.name = item.name; delete p['dialer-proxy']; return p })
+    unique(proxies)
+    input.items.forEach((item, at) => { if (typeof item.dialer === 'number') proxies[at]['dialer-proxy'] = (proxies[item.dialer] || fail('the relay is missing')).name })
+    const config = simpleConfig(proxies, input.rules)
+    checkGraph(config)
+    return { text: dump(config), skipped: 0, ...count(config) }
   }
 
   // Swift calls these with JSON text and gets JSON text back; an error becomes { error }.
   const bridge = f => input => { try { return JSON.stringify(f(JSON.parse(input))) } catch (e) { return JSON.stringify({ error: String(e && e.message || e).slice(0, 600) }) } }
-  return { compile: bridge(compile), importText: bridge(i => importText(i.text)), raw: { compile, importText, parseLink, load, dump } }
+  return { compile: bridge(compile), importText: bridge(i => importText(i.text)), nodes: bridge(i => nodes(i.text)), compose: bridge(compose), raw: { compile, importText, parseLink, load, dump } }
 })()
 if (typeof module !== 'undefined') module.exports = engine

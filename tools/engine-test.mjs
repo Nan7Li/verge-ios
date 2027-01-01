@@ -72,3 +72,14 @@ test('links', () => {
   for (const bad of ['', 'hello', '<html>', 'foo://x']) assert.throws(() => call('importText', { text: bad }), undefined, bad)
   assert.equal(call('importText', { text: source }).rules, 2)
 })
+test('node pool', () => {
+  const pool = call('nodes', { text: source }).nodes
+  assert.deepEqual(pool.map(n => [n.name, n.type, n.address]), [['HK', 'ss', 'a.test:1'], ['JP', 'ss', 'b.test:2']])
+  const items = [{ definition: pool[0].definition, name: 'In', dialer: null }, { definition: pool[1].definition, name: 'Out', dialer: 0 }, { definition: pool[1].definition, name: 'Out', dialer: null }]
+  const made = JSON.parse(call('compile', { source: call('compose', { items, rules: 'all' }).text, name: '', id: '' }).payload)
+  assert.deepEqual(made.proxies.map(p => [p.name, p['dialer-proxy'], p.password]), [['In', undefined, '1e5'], ['Out', 'In', '0123'], ['Out 2', undefined, '0123']])
+  assert.equal(made.rules.length, 2)
+  items[0].dialer = 1
+  assert.throws(() => call('compose', { items, rules: 'all' }), /loop/)
+  assert.throws(() => call('compose', { items: [], rules: 'all' }), /at least one/)
+})

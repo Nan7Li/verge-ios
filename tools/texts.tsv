@@ -221,3 +221,21 @@ VPN 沒有啟動成功：{0}	VPN 没有启动成功：{0}	The VPN did not start:
 示範模式	演示模式	Demo mode
 能連上不代表服務在該地區可用。	能连上不代表服务在该地区可用。	A connection does not mean the service is available in that region.
 搜尋域名、IP、規則	搜索域名、IP、规则	Search domain, IP or rule
+裡面沒有節點	里面没有节点	There are no nodes in it
+組合配置	组合配置	Composed profile
+組合	组合	Composed
+點右上角的加號，貼上節點連結	点右上角的加号，粘贴节点链接	Tap + at the top right to paste node links
+手動節點	手动节点	Added by hand
+節點池	节点池	Node pool
+新增節點	添加节点	Add nodes
+用 {0} 個節點組合配置	用 {0} 个节点组合配置	Compose a profile from {0} nodes
+節點內容	节点内容	Nodes
+可以貼節點連結，一行一個，或 Mihomo 的節點 YAML。同名的節點會被取代。	可以粘贴节点链接，一行一个，或 Mihomo 的节点 YAML。同名的节点会被替换。	Paste node links, one per line, or Mihomo node YAML. A node with the same name is replaced.
+配置名稱	配置名称	Profile name
+中國大陸直連，其他走代理	中国大陆直连，其他走代理	Mainland China direct, the rest proxied
+全部走代理	全部走代理	Proxy everything
+先經過	先经过	Through
+不經過其他節點	不经过其他节点	No other node
+節點	节点	Nodes
+「先經過」會把兩個節點串起來：流量先到前面的節點，再從這個節點出去。	“先经过”会把两个节点串起来：流量先到前面的节点，再从这个节点出去。	“Through” chains two nodes: traffic enters the first one and leaves from this one.
+修改組合	修改组合	Change the composition

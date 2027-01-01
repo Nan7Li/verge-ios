@@ -108,6 +108,33 @@ final class ProfileTests: XCTestCase {
         XCTAssertThrowsError(try again.source(id))
     }
 
+    @MainActor
+    func testNodePool() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        // A file from 0.1.0, which knew no pool, is still read.
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(#"{"profiles":[],"global":{"override":"","script":"","overrideOn":true,"scriptOn":false},"changed":0,"applied":0}"#.utf8).write(to: folder.appending(path: "library.json"))
+        let library = Library(folder: folder, engine: Self.engine)
+        XCTAssertTrue(library.global.overrideOn)
+        try await library.add(name: "One", text: Self.text)
+        try await library.addNodes("socks5://1.2.3.4:5#Home")
+        try await library.addNodes("socks5://1.2.3.4:6#Home")
+        XCTAssertEqual(library.manualNodes.map(\.address), ["1.2.3.4:6"])
+        let found = await library.profileNodes()
+        XCTAssertEqual(found.map { $0.nodes.map(\.name) }, [["HK"]])
+        let first = Recipe.Item(node: found[0].nodes[0], name: "")
+        let recipe = Recipe(items: [first, .init(node: library.manualNodes[0], name: "Exit", dialer: first.id)], rules: .all)
+        try await library.compose(recipe, name: "Mine")
+        let made = library.profiles[1]
+        XCTAssertEqual(made.recipe, recipe); XCTAssertEqual(made.nodes, 2)
+        XCTAssertTrue(try library.source(made.id).contains("dialer-proxy: HK"))
+        let again = await library.profileNodes()
+        XCTAssertEqual(again.count, 1)
+        try await library.compose(recipe, name: "Renamed", id: made.id)
+        XCTAssertEqual(Library(folder: folder, engine: Self.engine).profiles.map(\.name), ["One", "Renamed"])
+    }
+
     func testEndlessScriptIsGivenUp() async {
         do {
             _ = try await Self.engine.compile(.init(source: Self.text, name: "", id: "", scripts: ["function main(c){while(true){}}"]))

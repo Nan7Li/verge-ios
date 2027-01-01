@@ -28,6 +28,8 @@ struct Profile: Codable, Equatable, Identifiable, Sendable {
     var providers = 0
     var layer = Layer()
     var pins: [String] = []
+    /// Only for a profile composed from the node pool. Optional, because older files do not have it.
+    var recipe: Recipe?
 
     var isDue: Bool { url != nil && interval.map { updated.addingTimeInterval(Double($0) * 3600) < .now } ?? false }
 }
@@ -44,6 +46,8 @@ final class Library {
         var changed = Date.distantPast
         /// When the selected profile was last given to the core.
         var applied = Date.distantPast
+        /// Nodes the user added to the pool. Optional, because older files do not have it.
+        var nodes: [PoolNode]?
     }
 
     private var saved = Saved()
@@ -135,6 +139,38 @@ final class Library {
         if saved.selected == id { saved.selected = saved.profiles.first?.id; saved.applied = .distantPast }
         try save()
         try? FileManager.default.removeItem(at: folder.appending(path: "\(id).yaml"))
+    }
+
+    // MARK: Node pool
+
+    var manualNodes: [PoolNode] { saved.nodes ?? [] }
+
+    func addNodes(_ text: String) async throws {
+        let new = try await engine.nodes(in: text)
+        guard !new.isEmpty else { throw EngineError(message: L("裡面沒有節點")) }
+        // The same node added again replaces the old one.
+        saved.nodes = manualNodes.filter { old in !new.contains { $0.name == old.name } } + new
+        try save()
+    }
+
+    func removeNode(_ name: String) throws { saved.nodes = manualNodes.filter { $0.name != name }; try save() }
+
+    /// The static nodes of every profile that was not composed here. Their originals are already in the list.
+    func profileNodes() async -> [(profile: Profile, nodes: [PoolNode])] {
+        var result: [(profile: Profile, nodes: [PoolNode])] = []
+        for profile in profiles where profile.recipe == nil {
+            if let text = try? source(profile.id), let nodes = try? await engine.nodes(in: text), !nodes.isEmpty { result.append((profile, nodes)) }
+        }
+        return result
+    }
+
+    /// Writes a new composed profile, or the given one again.
+    func compose(_ recipe: Recipe, name: String, id: UUID? = nil) async throws {
+        let text = try await engine.compose(recipe).text
+        var profile = id.flatMap { id in profiles.first { $0.id == id } } ?? Profile(name: "")
+        profile.name = name.isEmpty ? L("組合配置") : name
+        profile.recipe = recipe
+        _ = try await store(text, in: profile)
     }
 
     // MARK: Compile

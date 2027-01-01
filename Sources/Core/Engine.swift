@@ -21,6 +21,28 @@ struct Imported: Decodable, Sendable {
     var rules: Int
 }
 
+/// A node the user can compose a profile from. `definition` is its configuration as JSON.
+struct PoolNode: Codable, Equatable, Sendable {
+    var name: String
+    var type: String
+    var address: String
+    var definition: String
+}
+
+/// How a composed profile was made, so it can be changed later.
+struct Recipe: Codable, Equatable, Sendable {
+    enum Rules: String, Codable, CaseIterable, Sendable { case china, all }
+    struct Item: Codable, Equatable, Identifiable, Sendable {
+        var id = UUID()
+        var node: PoolNode
+        var name: String
+        /// The item this one connects through.
+        var dialer: UUID?
+    }
+    var items: [Item] = []
+    var rules = Rules.china
+}
+
 struct EngineError: LocalizedError, Equatable {
     var message: String
     var errorDescription: String? { message == "not-a-configuration" ? L("內容不是 Clash／Mihomo 配置，也不是節點連結") : message }
@@ -52,6 +74,20 @@ struct Engine: Sendable {
     }
 
     func read(_ text: String) async throws -> Imported { try await call("importText", ["text": text]) }
+
+    func nodes(in text: String) async throws -> [PoolNode] {
+        struct Reply: Decodable, Sendable { var nodes: [PoolNode] }
+        let reply: Reply = try await call("nodes", ["text": text])
+        return reply.nodes
+    }
+
+    func compose(_ recipe: Recipe) async throws -> Imported {
+        let items = recipe.items.map { item -> [String: Any] in
+            ["definition": item.node.definition, "name": item.name.isEmpty ? item.node.name : item.name,
+             "dialer": item.dialer.flatMap { id in recipe.items.firstIndex { $0.id == id } } as Any? ?? NSNull()]
+        }
+        return try await call("compose", ["items": items, "rules": recipe.rules.rawValue])
+    }
 
     private struct Failure: Decodable { var error: String }
     private func call<T: Decodable & Sendable>(_ name: String, _ value: [String: Any]) async throws -> T {

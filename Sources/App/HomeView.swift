@@ -59,7 +59,7 @@ struct HomeView: View {
             GridRow {
                 number(L("主節點延遲"), nil, store.isOnline ? delay.parts : nil, Theme.text(delay.tier), leaf ?? "—")
                 Hairline(vertical: true)
-                Button { session.tab = .connections } label: {
+                Button { session.open(.connections) } label: {
                     number(L("活躍連線"), nil, store.isOnline ? ByteText(number: "\(store.connections.count)", unit: "") : nil, Theme.foreground,
                            L("記憶體 \(store.memory.map { bytes($0).text } ?? "—")"))
                 }
@@ -200,8 +200,8 @@ struct HomeView: View {
             }
             HStack(spacing: 16) {
                 Button(L("代理組 \(store.snapshot.visibleGroups(mode: .rule).count)")) { session.tab = .proxies }
-                Button(L("規則 \(store.rules.count)")) { session.tab = .more }
-                Button(L("規則集 \(store.providers.count)")) { session.tab = .more }
+                Button(L("規則 \(store.rules.count)")) { session.open(.rules) }
+                Button(L("規則集 \(store.providers.count)")) { session.open(.sets) }
             }
             .font(.footnote).buttonStyle(.plain).foregroundStyle(Theme.secondary)
             ModePicker()

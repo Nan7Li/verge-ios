@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum AppTab: String { case home, proxies, profiles, connections, more }
+enum AppTab: String { case home, proxies, profiles, more }
 
 struct MainView: View {
     @Environment(Session.self) private var session
@@ -12,7 +12,6 @@ struct MainView: View {
             HomeView().tabItem { Label(L("概覽"), systemImage: "rectangle.3.group") }.tag(AppTab.home)
             ProxiesView().tabItem { Label(L("代理"), systemImage: "globe") }.tag(AppTab.proxies)
             ProfilesView().tabItem { Label(L("配置"), systemImage: "doc.text") }.tag(AppTab.profiles)
-            ConnectionsView().tabItem { Label(L("連線"), systemImage: "point.3.connected.trianglepath.dotted") }.tag(AppTab.connections)
             MoreView().tabItem { Label(L("更多"), systemImage: "ellipsis") }.tag(AppTab.more)
         }
         .id(ObjectIdentifier(store))

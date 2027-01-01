@@ -1,23 +1,56 @@
 import SwiftUI
 
+enum MorePage: String, Hashable, CaseIterable {
+    case connections, rules, logs, capture, test, probe, diagnostics, sets, automation, network, tailscale, lists, backup
+
+    var title: String {
+        switch self {
+        case .connections: L("連線"); case .rules: L("規則"); case .logs: L("日誌"); case .capture: L("抓包")
+        case .test: L("網絡測試"); case .probe: L("分流探測"); case .diagnostics: L("網絡診斷")
+        case .sets: L("規則集"); case .automation: L("自動切換"); case .network: L("網絡設定"); case .tailscale: "Tailscale"
+        case .lists: L("地理資料庫"); case .backup: L("備份與還原")
+        }
+    }
+    private var icon: String {
+        switch self {
+        case .connections: "point.3.connected.trianglepath.dotted"; case .rules: "book"; case .logs: "terminal"; case .capture: "dot.radiowaves.left.and.right"
+        case .test: "bolt"; case .probe: "arrow.triangle.branch"; case .diagnostics: "stethoscope"
+        case .sets: "books.vertical"; case .automation: "arrow.triangle.2.circlepath"; case .network: "network"; case .tailscale: "circle.grid.3x3"
+        case .lists: "map"; case .backup: "externaldrive"
+        }
+    }
+    var label: some View { Label(title, systemImage: icon) }
+
+    @MainActor @ViewBuilder var view: some View {
+        switch self {
+        case .connections: ConnectionsView(); case .rules: RulesView(); case .logs: LogsView(); case .capture: CaptureView()
+        case .test: TestView(); case .probe: ProbeView(); case .diagnostics: DiagnosticsView()
+        case .sets: RuleSetsView(); case .automation: AutomationView(); case .network: NetworkView(); case .tailscale: TailscaleView()
+        case .lists: ListsView(); case .backup: BackupView()
+        }
+    }
+}
+
 struct MoreView: View {
     @Environment(Session.self) private var session
     @Environment(Store.self) private var store
     @AppStorage("look") private var look = Look.system
+    @AppStorage("accent") private var accent = ""
     @AppStorage("testURL") private var testURL = ""
 
     var body: some View {
-        NavigationStack {
+        @Bindable var session = session
+        NavigationStack(path: $session.morePath) {
             List {
                 Section {
-                    NavigationLink { RulesView() } label: { Label(L("規則"), systemImage: "book") }
-                    NavigationLink { LogsView() } label: { Label(L("日誌"), systemImage: "terminal") }
-                    NavigationLink { TestView() } label: { Label(L("網站測試"), systemImage: "bolt") }
-                    NavigationLink { ProbeView() } label: { Label(L("分流探測"), systemImage: "arrow.triangle.branch") }
-                    NavigationLink { DiagnosticsView() } label: { Label(L("網絡診斷"), systemImage: "stethoscope") }
+                    NavigationLink(value: MorePage.connections) { MorePage.connections.label.badge(store.connections.count) }
+                    links([.rules, .logs, .capture])
                 }
+                Section(L("工具")) { links([.test, .probe, .diagnostics]) }
+                Section(L("設定")) { links([.sets, .automation, .network, .tailscale, .lists, .backup]) }
                 Section {
                     Picker(L("外觀"), selection: $look) { ForEach(Look.allCases, id: \.self) { Text($0.title) } }
+                    accents
                     LabeledContent(L("測速網址")) {
                         TextField(Session.defaultTestURL, text: $testURL).multilineTextAlignment(.trailing)
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -27,16 +60,36 @@ struct MoreView: View {
                             }
                     }
                     Toggle(L("示範模式"), isOn: Binding { session.isDemo } set: { session.setDemo($0) })
-                } header: { Text(L("設定")) }
+                } header: { Text("App") }
                 Section {
                     LabeledContent(L("版本"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                     Link(L("原版 Verge 桌面版"), destination: URL(string: "https://github.com/zzzgydi/verge")!)
                     Link("GPL-3.0", destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
-                } header: { Text(L("關於")) } footer: { Text(L("這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge。")) }
+                } header: { Text(L("關於")) } footer: { Text(L("這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge，抓包引擎是 verge-tap（MIT）。")) }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.frame.ignoresSafeArea())
             .navigationTitle(L("更多"))
+            .navigationDestination(for: MorePage.self) { $0.view }
+        }
+    }
+
+    private func links(_ pages: [MorePage]) -> some View { ForEach(pages, id: \.self) { page in NavigationLink(value: page) { page.label } } }
+
+    private var accents: some View {
+        HStack(spacing: 10) {
+            Text(L("強調色"))
+            Spacer(minLength: 0)
+            ForEach(Accent.presets, id: \.name) { preset in
+                let on = accent == preset.value
+                Button { accent = preset.value } label: {
+                    Circle().fill(preset.color).frame(width: 22, height: 22)
+                        .overlay { if on { Image(systemName: "checkmark").font(.caption2.bold()).foregroundStyle(Theme.onPrimary) } }
+                        .frame(width: 26, height: 40).contentShape(.rect)
+                }
+                .buttonStyle(.plain).accessibilityLabel(preset.name).accessibilityAddTraits(on ? .isSelected : [])
+            }
+            ColorPicker(L("自訂顏色"), selection: Binding { Theme.primary } set: { accent = Accent.text($0) }, supportsOpacity: false).labelsHidden()
         }
     }
 }
@@ -116,64 +169,6 @@ private extension LogLine.Level {
         case .warning: Theme.warning
         case .info: Theme.upload
         case .debug: Theme.secondary
-        }
-    }
-}
-
-/// Opens well-known sites through one exit.
-struct TestView: View {
-    private static let sites = [
-        ("Google", "https://www.google.com/generate_204"), ("YouTube", "https://www.youtube.com/generate_204"), ("GitHub", "https://github.com"),
-        ("Claude", "https://claude.ai/favicon.ico"), ("ChatGPT", "https://chatgpt.com/favicon.ico"), ("Telegram", "https://web.telegram.org"),
-        ("Netflix", "https://www.netflix.com/favicon.ico"), ("Apple", "https://www.apple.com/library/test/success.html"), ("Bilibili", "https://www.bilibili.com/favicon.ico"),
-    ]
-    @Environment(Store.self) private var store
-    @State private var exit = "DIRECT"
-    @State private var results: [String: Delay] = [:]
-    @State private var waiting: Set<String> = []
-    @State private var run = 0
-
-    var body: some View {
-        List {
-            Section {
-                Picker(L("經過"), selection: $exit) {
-                    ForEach(store.snapshot.visibleGroups(mode: .rule)) { Text($0.name).tag($0.name) }
-                    Text("DIRECT").tag("DIRECT")
-                }
-            } footer: { Text(L("能連上不代表服務在該地區可用。")) }
-            Section {
-                ForEach(Self.sites, id: \.0) { name, _ in
-                    HStack {
-                        Text(name)
-                        Spacer()
-                        DelayPill(delay: results[name] ?? .untested, testing: waiting.contains(name))
-                    }
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(Theme.frame.ignoresSafeArea())
-        .navigationTitle(L("網站測試")).navigationBarTitleDisplayMode(.inline)
-        .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(L("開始")) { run += 1 }.disabled(!waiting.isEmpty || !store.isOnline) } }
-        .onAppear { if exit == "DIRECT", let first = store.snapshot.visibleGroups(mode: .rule).first { exit = first.name } }
-        .onChange(of: exit) { results = [:] }
-        .task(id: run) { if run > 0 { await test() } }
-    }
-
-    private func test() async {
-        results = [:]
-        waiting = Set(Self.sites.map(\.0))
-        defer { waiting = [] }
-        let (api, exit) = (store.api, exit)
-        await withTaskGroup(of: (String, Delay?).self) { group in
-            for (name, url) in Self.sites {
-                group.addTask { (name, try? await api.delay(of: exit, provider: nil, url: url, timeout: 8000)) }
-            }
-            for await (name, delay) in group {
-                // The result belongs to another exit if the choice changed meanwhile.
-                if exit == self.exit { results[name] = delay }
-                waiting.remove(name)
-            }
         }
     }
 }

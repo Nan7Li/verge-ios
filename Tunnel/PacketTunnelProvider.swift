@@ -58,14 +58,14 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         for name in ["geoip.metadb", "geosite.dat"] {
             guard let source = Bundle.main.url(forResource: name, withExtension: nil) else { continue }
             let target = home.appending(path: name)
-            func stamp(_ url: URL) -> [AnyHashable] {
-                let values = try? files.attributesOfItem(atPath: url.path)
-                return [values?[.size] as? Int, values?[.modificationDate] as? Date]
-            }
-            if stamp(source) != stamp(target) {
+            // A list that the user updated stays until the app itself comes with another one.
+            let values = try files.attributesOfItem(atPath: source.path)
+            let stamp = "\(values[.size] ?? 0) \((values[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+            let note = home.appending(path: name + ".stamp")
+            if (try? String(contentsOf: note, encoding: .utf8)) != stamp || !files.fileExists(atPath: target.path) {
                 try? files.removeItem(at: target)
                 try files.copyItem(at: source, to: target)
-                try? files.setAttributes([.modificationDate: stamp(source)[1].base as? Date ?? .now], ofItemAtPath: target.path)
+                try stamp.write(to: note, atomically: true, encoding: .utf8)
             }
         }
     }
@@ -74,7 +74,9 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self, path.status == .satisfied else { return }
             // The tunnel is one of the interfaces; only the one below it matters.
-            let name = path.availableInterfaces.first { $0.type != .other }.map { "\($0.name) \(path.gateways)" }
+            let below = path.availableInterfaces.first { $0.type != .other }
+            if let below { VergeNetworkIs(below.type == .wifi ? 1 : below.type == .cellular ? 2 : 0) }
+            let name = below.map { "\($0.name) \(path.gateways)" }
             guard let name, name != self.network else { return }
             if self.network != nil { VergeNetworkChanged() }
             self.network = name

@@ -48,6 +48,7 @@ final class Library {
         var applied = Date.distantPast
         /// Nodes the user added to the pool. Optional, because older files do not have it.
         var nodes: [PoolNode]?
+        var sets: [RuleSet]?
     }
 
     private var saved = Saved()
@@ -173,14 +174,43 @@ final class Library {
         _ = try await store(text, in: profile)
     }
 
+    // MARK: Rule sets
+
+    var sets: [RuleSet] { saved.sets ?? [] }
+    func setSets(_ sets: [RuleSet]) throws { saved.sets = sets; saved.changed = .now; try save() }
+
+    // MARK: Backup
+
+    private struct Backup: Codable { var version = 1; var library: Saved; var sources: [String: String]; var settings: [String: Data] }
+
+    /// Everything except what belongs to this phone only. It holds node passwords.
+    func backup(settings: [String: Data]) throws -> Data {
+        let sources = Dictionary(uniqueKeysWithValues: try profiles.map { ($0.id.uuidString, try source($0.id)) })
+        return try JSONEncoder().encode(Backup(library: saved, sources: sources, settings: settings))
+    }
+
+    /// Replaces everything and returns the settings. Nothing changes when the file is not a complete backup.
+    func restore(_ data: Data) throws -> [String: Data] {
+        guard let backup = try? JSONDecoder().decode(Backup.self, from: data), backup.version == 1,
+              backup.library.profiles.allSatisfy({ backup.sources[$0.id.uuidString] != nil }) else { throw EngineError(message: L("這不是 Verge 的備份檔")) }
+        for profile in backup.library.profiles { try write(Data(backup.sources[profile.id.uuidString]!.utf8), "\(profile.id).yaml") }
+        let gone = profiles.filter { old in !backup.library.profiles.contains { $0.id == old.id } }
+        saved = backup.library
+        saved.applied = .distantPast
+        try save()
+        for profile in gone { try? FileManager.default.removeItem(at: folder.appending(path: "\(profile.id).yaml")) }
+        return backup.settings
+    }
+
     // MARK: Compile
 
-    func compile(_ id: UUID, keep: String = "{}", layer: Layer? = nil, global: Layer? = nil) async throws -> Compiled {
+    func compile(_ id: UUID, settings: CoreSettings? = nil, layer: Layer? = nil, global: Layer? = nil) async throws -> Compiled {
         guard let profile = profiles.first(where: { $0.id == id }) else { throw EngineError(message: "not-a-configuration") }
         let layers = [global ?? saved.global, layer ?? profile.layer]
         return try await engine.compile(.init(
             source: source(id), name: profile.name, id: id.uuidString,
-            pipelines: layers.filter(\.overrideOn).map(\.override), scripts: layers.filter(\.scriptOn).map(\.script), pins: profile.pins), keep: keep)
+            pipelines: layers.filter(\.overrideOn).map(\.override), scripts: layers.filter(\.scriptOn).map(\.script), pins: profile.pins,
+            sets: sets.filter(\.on), dns: settings?.usedDNS, tailscale: settings?.usedTailscale), keep: settings?.keep ?? "{}")
     }
 
     // MARK: Download

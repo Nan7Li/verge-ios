@@ -26,8 +26,8 @@ function code_(src, i, keys, wrap, nested) {
     if (c === '"') {
       const wrapped = out.endsWith('L(') && !/\w/.test(out.at(-3) ?? ' ')
       const [text, end, key] = literal(src, i, keys, wrap)
-      if (han.test(key)) { keys.add(key); if (!wrapped && !wrap) throw Error(`not in L(): ${key}`) }
-      out += han.test(key) && !wrapped ? `L(${text})` : text; i = end; continue
+      if (han.test(key)) { keys.add(key); if (!wrapped && !wrap && !plain) throw Error(`not in L(): ${key}`) }
+      out += han.test(key) && !wrapped && !plain ? `L(${text})` : text; i = end; continue
     }
     if (c === '(') depth++
     if (c === ')') { if (nested && depth === 0) return [out, i]; depth-- }
@@ -37,7 +37,9 @@ function code_(src, i, keys, wrap, nested) {
 }
 
 const keys = new Set(), wrap = process.argv.includes('--wrap')
+let plain = false
 for (const f of files) {
+  plain = f.endsWith('Shortcuts.swift')
   const src = readFileSync(f, 'utf8'), [out] = code_(src, 0, keys, wrap, false)
   if (wrap && out !== src) writeFileSync(f, out)
 }

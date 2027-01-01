@@ -257,12 +257,52 @@ var engine = (() => {
     for (const name of edges.keys()) visit(name, [])
   }
 
-  /** input: { source, name, id, pipelines: [text], scripts: [text], pins: [rule], keep: {key: value} } */
+  // What the app itself adds, after the user's own overrides.
+  function addSets(root, sets, warnings) {
+    const rules = [], providers = root['rule-providers'] = root['rule-providers'] || {}
+    for (const set of sets) {
+      if (!exists(root, set.target)) { warnings.push(`rule set '${set.name}': '${set.target}' not found`); continue }
+      const id = `verge-${set.id}`
+      const payload = (set.payload || '').split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'))
+      if (!set.url && !payload.length) continue
+      providers[id] = set.url
+        ? { type: 'http', behavior: set.behavior, format: set.format, url: set.url, interval: 86400 }
+        : { type: 'inline', behavior: set.behavior, payload }
+      rules.push(`RULE-SET,${id},${set.target}${set.behavior === 'ipcidr' ? ',no-resolve' : ''}`)
+    }
+    prependRules(root, rules)
+  }
+  function addDNS(root, dns) {
+    const old = isMap(root.dns) ? root.dns : {}
+    // The names of the servers themselves need a server that is known by its address.
+    root.dns = { ...old, enable: true, nameserver: dns.servers, 'default-nameserver': ['223.5.5.5', '1.1.1.1'], 'enhanced-mode': dns.realIP ? 'redir-host' : 'fake-ip' }
+    for (const key of ['fallback', 'nameserver-policy', 'proxy-server-nameserver', 'direct-nameserver']) delete root.dns[key]
+  }
+  const tailscaleName = 'Verge-Tailscale'
+  function addTailscale(root, t) {
+    if (exists(root, tailscaleName)) fail(`'${tailscaleName}' is already used`)
+    const node = { name: tailscaleName, type: 'tailscale', hostname: t.hostname || 'verge-iphone', 'state-dir': './verge-tailscale', udp: true, 'accept-routes': t.subnets.length > 0 }
+    if (t.exitNode) node['exit-node'] = t.exitNode
+    root.proxies = [...list(root, 'proxies'), node]
+    for (const group of list(root, 'proxy-groups')) if (group['include-all'] === true || group['include-all-proxies'] === true) {
+      group['exclude-filter'] = [`^${tailscaleName}$`, group['exclude-filter']].filter(Boolean).join('`')
+    }
+    const rules = [`DOMAIN-SUFFIX,ts.net,${tailscaleName}`, `IP-CIDR,100.64.0.0/10,${tailscaleName},no-resolve`, `IP-CIDR6,fd7a:115c:a1e0::/48,${tailscaleName},no-resolve`]
+    for (const subnet of t.subnets) rules.push(`${subnet.includes(':') ? 'IP-CIDR6' : 'IP-CIDR'},${subnet},${tailscaleName},no-resolve`)
+    prependRules(root, rules)
+    root.dns = { ...(isMap(root.dns) ? root.dns : {}) }
+    root.dns['nameserver-policy'] = { ...(root.dns['nameserver-policy'] || {}), '+.ts.net': `tailscale://${tailscaleName}` }
+  }
+
+  /** input: { source, name, id, pipelines: [text], scripts: [text], pins: [rule], sets, dns, tailscale, keep: {key: value} } */
   function compile(input) {
     const log = [], warnings = [], context = { name: input.name, id: input.id }
     let root = loadConfig(input.source)
     for (const text of input.pipelines || []) root = pipeline(root, text, context, log, warnings)
     for (const code of input.scripts || []) if (code.trim()) root = script(code, root, context, log)
+    addSets(root, input.sets || [], warnings)
+    if (input.dns) addDNS(root, input.dns)
+    if (input.tailscale) addTailscale(root, input.tailscale)
     prependRules(root, ruleList(input.pins || [], 'pins'))
     // How the core can be reached is not up to a subscription: it keeps what it has now.
     for (const key of reserved) delete root[key]

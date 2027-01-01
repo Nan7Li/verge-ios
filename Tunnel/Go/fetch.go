@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
 )
@@ -56,7 +57,7 @@ func tailscaleStatus(ctx context.Context) (map[string]any, error) {
 	if proxy == nil {
 		return nil, errors.New("Tailscale is not part of the configuration")
 	}
-	node, ok := proxy.Adapter().(interface {
+	node, ok := outbound.VergeUnwrap(proxy.Adapter()).(interface {
 		VergeStatus(context.Context) (map[string]any, error)
 	})
 	if !ok {

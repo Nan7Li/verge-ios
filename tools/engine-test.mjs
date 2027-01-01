@@ -83,3 +83,14 @@ test('node pool', () => {
   assert.throws(() => call('compose', { items, rules: 'all' }), /loop/)
   assert.throws(() => call('compose', { items: [], rules: 'all' }), /at least one/)
 })
+
+test('what the app adds: rule sets, DNS and Tailscale', () => {
+  const r = run([], {
+    sets: [{ id: 'a', name: 'A', behavior: 'domain', format: 'mrs', url: 'https://x.test/a.mrs', target: 'Main', on: true }, { id: 'b', name: 'B', behavior: 'ipcidr', payload: '10.0.0.0/8\n# note\n', target: 'DIRECT', on: true }, { id: 'c', name: 'C', behavior: 'domain', payload: 'x', target: 'Gone', on: true }],
+    dns: { servers: ['tls://9.9.9.9'], realIP: false }, tailscale: { hostname: 'h', exitNode: '', subnets: ['192.168.9.0/24'] }, pins: ['DOMAIN,p.test,DIRECT'],
+  })
+  assert.deepEqual(r.config.rules.slice(0, 7), ['DOMAIN,p.test,DIRECT', 'DOMAIN-SUFFIX,ts.net,Verge-Tailscale', 'IP-CIDR,100.64.0.0/10,Verge-Tailscale,no-resolve', 'IP-CIDR6,fd7a:115c:a1e0::/48,Verge-Tailscale,no-resolve', 'IP-CIDR,192.168.9.0/24,Verge-Tailscale,no-resolve', 'RULE-SET,verge-a,Main', 'RULE-SET,verge-b,DIRECT,no-resolve'])
+  assert.deepEqual(r.config['rule-providers']['verge-b'], { type: 'inline', behavior: 'ipcidr', payload: ['10.0.0.0/8'] })
+  assert.deepEqual(r.config.dns.nameserver, ['tls://9.9.9.9']); assert.equal(r.config.dns['nameserver-policy']['+.ts.net'], 'tailscale://Verge-Tailscale')
+  assert.match(r.warnings.join(), /Gone/)
+})

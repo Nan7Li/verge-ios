@@ -327,6 +327,6 @@ private struct ResultView: View {
         .overlay { if text.isEmpty, error == nil { ProgressView() } }
         .page(L("最終配置"), large: false)
         .toolbar { ShareLink(item: text).disabled(text.isEmpty) }
-        .task { do { text = try await library.compile(id, keep: session.settings.keep).yaml } catch { self.error = error.localizedDescription } }
+        .task { do { text = try await library.compile(id, settings: session.settings).yaml } catch { self.error = error.localizedDescription } }
     }
 }

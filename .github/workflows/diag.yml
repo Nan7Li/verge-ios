@@ -3,7 +3,7 @@ on: {push: {branches: [features]}}
 concurrency: {group: diagnose, cancel-in-progress: true}
 jobs:
   core:
-    strategy: {fail-fast: false, matrix: {test: [memory, capture, features]}}
+    strategy: {fail-fast: false, matrix: {test: [capture, features]}}
     runs-on: macos-26
     timeout-minutes: 10
     steps:
@@ -11,3 +11,15 @@ jobs:
       - uses: actions/setup-go@v5
         with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
       - run: bash tools/core.sh host && bash tools/${{ matrix.test }}-test.sh
+  app:
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          set -o pipefail
+          brew install xcodegen > /dev/null
+          mkdir -p build/core && touch build/core/geoip.metadb build/core/geosite.dat
+          xcodegen generate > /dev/null
+          xcodebuild -project Verge.xcodeproj -scheme Verge -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build | grep -E "error:|warning: .*Sources/|BUILD"

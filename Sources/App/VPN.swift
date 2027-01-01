@@ -70,9 +70,9 @@ final class VPN {
     }
 
     /// Returns when the tunnel runs. The core lets nothing through until it gets its configuration.
-    func start() async throws {
+    func start(saved: Bool = false) async throws {
         let manager = try await prepare()
-        do { try manager.connection.startVPNTunnel(options: ["app": NSNumber(value: true)]) } catch { throw Failure.refused(error.localizedDescription) }
+        do { try manager.connection.startVPNTunnel(options: saved ? nil : ["app": NSNumber(value: true)]) } catch { throw Failure.refused(error.localizedDescription) }
         read()
         for _ in 0..<150 {
             try await Task.sleep(for: .milliseconds(200))
@@ -99,9 +99,13 @@ final class VPN {
         } else { manager?.connection.stopVPNTunnel() }
     }
 
-    func setOnDemand(_ on: Bool) async throws {
+    /// On the Wi-Fi networks in `trusted` the system disconnects, everywhere else it connects.
+    func setOnDemand(_ on: Bool, except trusted: [String] = []) async throws {
         guard let manager else { return }
-        manager.onDemandRules = [NEOnDemandRuleConnect()]
+        let home = NEOnDemandRuleDisconnect()
+        home.interfaceTypeMatch = .wiFi
+        home.ssidMatch = trusted
+        manager.onDemandRules = (trusted.isEmpty ? [] : [home]) + [NEOnDemandRuleConnect()]
         manager.isOnDemandEnabled = on
         do { try await manager.saveToPreferences(); try await manager.loadFromPreferences() } catch { throw Failure.refused(error.localizedDescription) }
         read()

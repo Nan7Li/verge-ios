@@ -16,7 +16,7 @@ actor Demo: Controlling {
     func patch(_ change: ConfigChange) {
         switch change {
         case .mode(let mode): current.mode = mode.rawValue
-        case .allowLan(let on): current.allowLan = on
+        case .allowLan(let on, _): current.allowLan = on
         case .ipv6(let on): current.ipv6 = on
         }
     }
@@ -68,6 +68,26 @@ actor Demo: Controlling {
     func save(_ payload: String) {}
     func load(_ payload: String) async throws { try await Task.sleep(for: .seconds(1)) }
     func resolve(_ name: String) -> [String] { ["198.18.0.12"] }
+    func fetch(_ url: String, via node: String) async throws -> Fetched {
+        try await Task.sleep(for: .milliseconds(400))
+        let home = node == "DIRECT"
+        if url.contains("api6") { throw ControllerError.refused(400, "no IPv6") }
+        if url.contains("trace") { return Fetched(status: 200, ms: 88, body: "ip=\(home ? "203.0.113.24" : "198.51.100.7")\nloc=\(home ? "CN" : "JP")\ncolo=\(home ? "HKG" : "NRT")\n") }
+        if url.contains("ipinfo") { return Fetched(status: 200, ms: 120, body: #"{"ip":"198.51.100.7","city":"Tokyo","country":"\#(home ? "CN" : "JP")","org":"AS64500 Example Network"}"#) }
+        return Fetched(status: 200, ms: 90, body: home ? "203.0.113.24" : "198.51.100.7")
+    }
+    private var events = [AutomationStatus.Event(id: "1", time: 1_767_200_000, group: "默認代理", previous: "英國 01", selected: "香港 02", failures: 2, reverted: false)]
+    func automation() -> AutomationStatus { AutomationStatus(events: events, failures: 0, network: "wifi", sceneProblem: "") }
+    func setAutomation(_ automation: Automation) {}
+    func revert(_ event: String) { for index in events.indices where events[index].id == event { events[index].reverted = true } }
+    func tailscale() -> TailscaleStatus {
+        TailscaleStatus(state: "Running", login: "", ips: ["100.101.102.103"], devices: [.init(name: "macbook", ips: ["100.64.0.2"], online: true, exit: false), .init(name: "home-server", ips: ["100.64.0.3"], online: true, exit: true)])
+    }
+    func upload(_ file: URL, as list: String) {}
+    private var capturing: CaptureOptions?
+    func capture() -> CaptureStatus { CaptureStatus(running: capturing != nil, all: capturing?.all, hosts: capturing?.hosts, blockQUIC: capturing?.blockQUIC) }
+    func startCapture(_ options: CaptureOptions) { capturing = options }
+    func stopCapture() { capturing = nil }
     private func isClosed(_ id: String) -> Bool { closedIDs.contains(id) }
 
     private static func wave(_ tick: Int) -> Traffic {

@@ -5,5 +5,6 @@
 char *VergeStart(char *home, int port, char *secret, int fresh) { return strdup("no VPN in the simulator"); }
 void VergeStop(void) {}
 void VergeNetworkChanged(void) {}
+void VergeNetworkIs(int kind) {}
 void VergeTrim(void) {}
 #endif

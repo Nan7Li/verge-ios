@@ -34,6 +34,17 @@ protocol Controlling: Sendable {
     /// Only keeps it for starts without the app.
     func save(_ payload: String) async throws
     func resolve(_ name: String) async throws -> [String]
+    /// Reads a small page through one node, whatever the rules say.
+    func fetch(_ url: String, via node: String) async throws -> Fetched
+    func automation() async throws -> AutomationStatus
+    func setAutomation(_ automation: Automation) async throws
+    func revert(_ event: String) async throws
+    func tailscale() async throws -> TailscaleStatus
+    /// Replaces the country or the site list.
+    func upload(_ file: URL, as list: String) async throws
+    func capture() async throws -> CaptureStatus
+    func startCapture(_ options: CaptureOptions) async throws
+    func stopCapture() async throws
     func traffic() -> AsyncThrowingStream<Traffic, Error>
     func memory() -> AsyncThrowingStream<Memory, Error>
     func connections() -> AsyncThrowingStream<ConnectionSnapshot, Error>
@@ -41,11 +52,11 @@ protocol Controlling: Sendable {
 }
 
 enum ConfigChange: Equatable, Sendable {
-    case mode(RunMode), allowLan(Bool), ipv6(Bool)
+    case mode(RunMode), allowLan(Bool, port: Int = CoreSettings.lanPort), ipv6(Bool)
     var body: Data {
         let value: [String: Any] = switch self {
         case .mode(let mode): ["mode": mode.rawValue]
-        case .allowLan(let on): ["allow-lan": on, "mixed-port": on ? CoreSettings.lanPort : 0]
+        case .allowLan(let on, let port): ["allow-lan": on, "mixed-port": on ? port : 0]
         case .ipv6(let on): ["ipv6": on]
         }
         return try! JSONSerialization.data(withJSONObject: value)
@@ -173,6 +184,34 @@ struct Controller: Controlling {
         struct Reply: Decodable { struct Answer: Decodable { var data: String }; var Answer: [Answer]? }
         return try await get("/dns/query?name=\(Self.encode(name))&type=A", as: Reply.self).Answer?.map(\.data) ?? []
     }
+
+    func fetch(_ url: String, via node: String) async throws -> Fetched {
+        var request = try request("/verge/fetch?via=\(Self.encode(node))&url=\(Self.encode(url))")
+        request.timeoutInterval = 15
+        let (status, data) = try await send(request)
+        guard status == 200 else { throw ControllerError.refused(status, message(data)) }
+        do { return try JSONDecoder().decode(Fetched.self, from: data) } catch { throw ControllerError.notMihomo }
+    }
+    func automation() async throws -> AutomationStatus { try await get("/verge/automation") }
+    func setAutomation(_ automation: Automation) async throws { try await run("/verge/automation", method: "PUT", body: JSONEncoder().encode(automation)) }
+    func revert(_ event: String) async throws { try await run("/verge/automation/\(Self.encode(event))/revert", method: "POST") }
+    func tailscale() async throws -> TailscaleStatus {
+        var request = try request("/verge/tailscale")
+        request.timeoutInterval = 25
+        let (status, data) = try await send(request)
+        guard status == 200 else { throw ControllerError.refused(status, message(data)) }
+        do { return try JSONDecoder().decode(TailscaleStatus.self, from: data) } catch { throw ControllerError.notMihomo }
+    }
+    func upload(_ file: URL, as list: String) async throws {
+        var request = try request("/verge/lists/\(Self.encode(list))", method: "PUT")
+        request.timeoutInterval = 120
+        let (data, response) = try await session.upload(for: request, fromFile: file)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw ControllerError.refused(status, message(data)) }
+    }
+    func capture() async throws -> CaptureStatus { try await get("/verge/capture") }
+    func startCapture(_ options: CaptureOptions) async throws { try await run("/verge/capture", method: "PUT", body: JSONEncoder().encode(options), timeout: 60) }
+    func stopCapture() async throws { try await run("/verge/capture", method: "DELETE", timeout: 60) }
 
     func traffic() -> AsyncThrowingStream<Traffic, Error> { stream("/traffic") }
     func memory() -> AsyncThrowingStream<Memory, Error> { stream("/memory") }

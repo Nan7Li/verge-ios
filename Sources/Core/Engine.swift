@@ -64,9 +64,12 @@ struct Engine: Sendable {
         var pipelines: [String] = []
         var scripts: [String] = []
         var pins: [String] = []
+        var sets: [RuleSet] = []
+        var dns: CoreSettings.DNS?
+        var tailscale: CoreSettings.Tailscale?
     }
 
-    /// `keep` is the JSON from `Controlling.inbound()`.
+    /// `keep` is the JSON from `CoreSettings.keep`.
     func compile(_ input: Input, keep: String = "{}") async throws -> Compiled {
         var value = try JSONSerialization.jsonObject(with: JSONEncoder().encode(input)) as! [String: Any]
         value["keep"] = try JSONSerialization.jsonObject(with: Data(keep.utf8))

@@ -26,53 +26,51 @@ struct ConnectionsView: View {
 
     var body: some View {
         let list = list
-        NavigationStack {
-            List {
-                Group {
-                    VStack(spacing: 12) {
-                        OfflineNotice()
-                        Segments(items: [(false, L("活躍 \(store.connections.count)")), (true, L("已關閉 \(store.closed.count)"))], selection: showClosed) { showClosed = $0 }
-                        summary
-                    }
-                    ForEach(list) { connection in
-                        Button { detail = connection } label: { ConnectionRow(connection: connection) }
-                            .buttonStyle(.plain)
-                            .swipeActions { if !showClosed { Button(L("斷開"), role: .destructive) { Task { await store.close(connection) } } } }
-                            .contextMenu {
-                                Button(L("複製目標"), systemImage: "doc.on.doc") { copy(connection.target) }
-                                if !showClosed { Button(L("斷開"), systemImage: "xmark", role: .destructive) { Task { await store.close(connection) } } }
-                            }
-                    }
-                    if list.isEmpty {
-                        ContentUnavailableView(showClosed ? L("沒有已關閉的連線") : L("沒有活躍的連線"), systemImage: "point.3.connected.trianglepath.dotted").listRowSeparator(.hidden)
-                    }
+        List {
+            Group {
+                VStack(spacing: 12) {
+                    OfflineNotice()
+                    Segments(items: [(false, L("活躍 \(store.connections.count)")), (true, L("已關閉 \(store.closed.count)"))], selection: showClosed) { showClosed = $0 }
+                    summary
                 }
-                .row()
-            }
-            .listStyle(.plain).scrollContentBackground(.hidden)
-            .page(L("連線"))
-            .searchable(text: $search, prompt: L("搜尋域名、IP、規則"))
-            .autocorrectionDisabled()
-            .toolbar {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button { store.connectionsPaused.toggle() } label: { Image(systemName: store.connectionsPaused ? "play.fill" : "pause") }
-                        .accessibilityLabel(store.connectionsPaused ? L("繼續") : L("暫停"))
-                    Menu {
-                        Picker(L("排序"), selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.title) } }
-                        Picker(L("出口"), selection: $outbound) {
-                            Text(L("全部")).tag(Outbound?.none)
-                            ForEach(Outbound.allCases, id: \.self) { Text($0.title).tag(Outbound?.some($0)) }
+                ForEach(list) { connection in
+                    Button { detail = connection } label: { ConnectionRow(connection: connection) }
+                        .buttonStyle(.plain)
+                        .swipeActions { if !showClosed { Button(L("斷開"), role: .destructive) { Task { await store.close(connection) } } } }
+                        .contextMenu {
+                            Button(L("複製目標"), systemImage: "doc.on.doc") { copy(connection.target) }
+                            if !showClosed { Button(L("斷開"), systemImage: "xmark", role: .destructive) { Task { await store.close(connection) } } }
                         }
-                        if showClosed { Button(L("清空記錄"), systemImage: "trash") { store.clearClosed() } }
-                        else { Button(L("全部斷開"), systemImage: "xmark", role: .destructive) { confirmAll = true }.disabled(store.connections.isEmpty) }
-                    } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel(L("更多操作"))
+                }
+                if list.isEmpty {
+                    ContentUnavailableView(showClosed ? L("沒有已關閉的連線") : L("沒有活躍的連線"), systemImage: "point.3.connected.trianglepath.dotted").listRowSeparator(.hidden)
                 }
             }
-            .confirmationDialog(L("斷開全部 \(store.connections.count) 條連線？"), isPresented: $confirmAll, titleVisibility: .visible) {
-                Button(L("全部斷開"), role: .destructive) { Task { await store.closeAll() } }
-            } message: { Text(L("正在進行的下載和通話會中斷。")) }
-            .sheet(item: $detail) { ConnectionDetail(shown: $0) }
+            .row()
         }
+        .listStyle(.plain).scrollContentBackground(.hidden)
+        .page(L("連線"), large: false)
+        .searchable(text: $search, prompt: L("搜尋域名、IP、規則"))
+        .autocorrectionDisabled()
+        .toolbar {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { store.connectionsPaused.toggle() } label: { Image(systemName: store.connectionsPaused ? "play.fill" : "pause") }
+                    .accessibilityLabel(store.connectionsPaused ? L("繼續") : L("暫停"))
+                Menu {
+                    Picker(L("排序"), selection: $order) { ForEach(Order.allCases, id: \.self) { Text($0.title) } }
+                    Picker(L("出口"), selection: $outbound) {
+                        Text(L("全部")).tag(Outbound?.none)
+                        ForEach(Outbound.allCases, id: \.self) { Text($0.title).tag(Outbound?.some($0)) }
+                    }
+                    if showClosed { Button(L("清空記錄"), systemImage: "trash") { store.clearClosed() } }
+                    else { Button(L("全部斷開"), systemImage: "xmark", role: .destructive) { confirmAll = true }.disabled(store.connections.isEmpty) }
+                } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel(L("更多操作"))
+            }
+        }
+        .confirmationDialog(L("斷開全部 \(store.connections.count) 條連線？"), isPresented: $confirmAll, titleVisibility: .visible) {
+            Button(L("全部斷開"), role: .destructive) { Task { await store.closeAll() } }
+        } message: { Text(L("正在進行的下載和通話會中斷。")) }
+        .sheet(item: $detail) { ConnectionDetail(shown: $0) }
     }
 
     private var summary: some View {

@@ -33,7 +33,7 @@ change proxy.go 'MaxIdleConns: 128, MaxIdleConnsPerHost: 16' 'HTTP2: &http.HTTP2
 cd "$src"
 git checkout -q go.mod go.sum
 go get modernc.org/sqlite@v1.50.0 golang.org/x/net@v0.56.0 golang.org/x/sync@v0.21.0 golang.org/x/sys@v0.46.0 github.com/andybalholm/brotli@v1.1.1 github.com/klauspost/compress@v1.18.0 2>/dev/null
-tags=with_gvisor,with_low_memory,no_zerotier,no_easytier,no_fake_tcp
+tags=with_gvisor,with_low_memory,no_zerotier,no_easytier,no_fake_tcp${VERGE_TAGS:+,$VERGE_TAGS}
 flags=(-trimpath -tags "$tags" -ldflags "-s -w -X github.com/metacubex/mihomo/constant.Version=$version")
 if [ "$1" = ios ]; then
   sdk=$(xcrun --sdk iphoneos --show-sdk-path)

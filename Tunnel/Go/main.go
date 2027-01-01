@@ -247,9 +247,15 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 	// The extension is killed near 50 MB, Swift and the system included.
 	debug.SetMemoryLimit(34 << 20)
 	debug.SetGCPercent(40)
-	if fd > 0 {
+	// The tests open a tunnel of their own, which needs root.
+	test := os.Getenv("VERGE_TUN")
+	if fd > 0 || test != "" {
+		stack := constant.TunGvisor
+		if test != "" {
+			stack = constant.StackTypeMapping[test]
+		}
 		tun = LC.Tun{
-			Enable: true, FileDescriptor: fd, Stack: constant.TunGvisor, MTU: 4064,
+			Enable: true, Device: os.Getenv("VERGE_TUN_NAME"), FileDescriptor: fd, Stack: stack, MTU: 4064,
 			DNSHijack:    []string{"0.0.0.0:53"},
 			Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")},
 			Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")},
@@ -318,6 +324,8 @@ func VergeNetworkIs(kind C.int) { networkIs(map[int]string{1: "wifi", 2: "cellul
 //export VergeTrim
 func VergeTrim() { debug.FreeOSMemory() }
 
+var probe func(string) bool
+
 // Only for tests: verge-core <home> <port> <secret> [fresh]
 func main() {
 	if len(os.Args) < 4 {
@@ -331,7 +339,9 @@ func main() {
 	// The tests type the kind of network.
 	lines := bufio.NewScanner(os.Stdin)
 	for lines.Scan() {
-		networkIs(lines.Text())
+		if probe == nil || !probe(lines.Text()) {
+			networkIs(lines.Text())
+		}
 	}
 	select {}
 }

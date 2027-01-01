@@ -133,7 +133,8 @@ final class Session {
     /// Runs a change in the library, then hands the result to the core when it concerns what is running.
     func change(_ action: () async throws -> Void) async {
         do { try await action() } catch is CancellationError { return } catch { store.problem = error.localizedDescription; return }
-        if library.needsApply { await apply() }
+        // The last profile was deleted, so there is nothing left to run.
+        if library.selected == nil, vpn.isOn { vpn.stop() } else if library.needsApply { await apply() }
     }
 
     func set(_ change: ConfigChange) async {

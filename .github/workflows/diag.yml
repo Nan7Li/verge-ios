@@ -1,0 +1,18 @@
+name: Diagnose
+on: workflow_dispatch
+jobs:
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
+      - run: |
+          bash tools/core.sh host > /dev/null
+          mkdir -p t/www; echo hello > t/www/index.html
+          python3 -m http.server 19191 --bind 127.0.0.1 --directory t/www 2>/dev/null &
+          try() { mkdir -p t/$1; cat > t/$1/config.json; (cd t/$1; exec ../../build/core/verge-core "$PWD" $2 test > log 2>&1) & sleep 2
+            curl -sv -m 5 -x http://127.0.0.1:$3 http://127.0.0.1:19191/ 2>&1 | grep -vE "^[{}] |^\* " ; echo "== $1"; tail -15 t/$1/log; }
+          echo '{"mixed-port":18001,"log-level":"debug","rules":["MATCH,DIRECT"]}' | try plain 19201 18001
+          echo '{"mixed-port":18002,"log-level":"debug","dns":{"enable":true,"nameserver":["223.5.5.5"]},"rules":["MATCH,DIRECT"]}' | try dns 19202 18002

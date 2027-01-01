@@ -1,0 +1,15 @@
+name: Diagnose
+on: {push: {branches: [features]}}
+jobs:
+  core:
+    strategy: {fail-fast: false, matrix: {tailscale: [no_tailscale, with_tailscale]}}
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
+      - run: TAILSCALE=${{ matrix.tailscale }} bash tools/core.sh host
+      - run: bash tools/memory-test.sh
+      - if: always()
+        run: bash tools/capture-test.sh

@@ -6,6 +6,8 @@ package main
 import "C"
 
 import (
+	"bufio"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,7 +22,9 @@ import (
 	"github.com/metacubex/chi"
 	"github.com/metacubex/chi/render"
 	"github.com/metacubex/http"
+	"github.com/metacubex/mihomo/component/geodata"
 	"github.com/metacubex/mihomo/component/iface"
+	"github.com/metacubex/mihomo/component/mmdb"
 	"github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
@@ -67,6 +71,11 @@ func apply(data []byte) error {
 		raw.DNS.FakeIPFilter = append(raw.DNS.FakeIPFilter, "*.lan", "*.local", "+.push.apple.com", "captive.apple.com", "time.*.com", "+.stun.*.*")
 	}
 	raw.DNS.Listen = ""
+	if capture != nil {
+		if err := capture.inject(raw); err != nil {
+			return err
+		}
+	}
 	cfg, err := config.ParseRawConfig(raw)
 	if err != nil {
 		return err
@@ -80,7 +89,100 @@ func apply(data []byte) error {
 	return nil
 }
 
+// Runs the saved configuration again, after something around it changed.
+func reload() error {
+	data, err := os.ReadFile(saved())
+	if err != nil {
+		return err
+	}
+	return apply(data)
+}
+
+func answer(w http.ResponseWriter, r *http.Request, err error) {
+	if err != nil {
+		render.Status(r, http.StatusBadRequest)
+		render.JSON(w, r, render.M{"message": err.Error()})
+		return
+	}
+	render.NoContent(w, r)
+}
+
+// Takes a newer country or site list from the app. It goes to the disk in pieces, because the memory is small.
+func takeList(name string, body io.Reader) error {
+	if name != "geoip.metadb" && name != "geosite.dat" {
+		return errors.New("unknown list")
+	}
+	path := homeFile(name)
+	file, err := os.Create(path + ".new")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(path + ".new")
+	_, err = io.Copy(file, body)
+	if err = errors.Join(err, file.Close()); err != nil {
+		return err
+	}
+	// The core ends the whole process over a broken list, so it is checked first.
+	if name == "geoip.metadb" {
+		if !mmdb.Verify(path + ".new") {
+			return errors.New("the list is damaged")
+		}
+	} else {
+		loader, err := geodata.GetGeoDataLoader("memconservative")
+		if err == nil {
+			_, err = loader.LoadSiteByPath(name+".new", "cn")
+		}
+		if err != nil {
+			return err
+		}
+	}
+	lock.Lock()
+	defer lock.Unlock()
+	if err := os.Rename(path+".new", path); err != nil {
+		return err
+	}
+	mmdb.ReloadIP()
+	geodata.ClearGeoSiteCache()
+	if !loaded {
+		return nil
+	}
+	return reload()
+}
+
 func routes(r chi.Router) {
+	r.Put("/verge/lists/{name}", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, r, takeList(chi.URLParam(r, "name"), http.MaxBytesReader(w, r.Body, 64<<20)))
+	})
+	r.Get("/verge/automation", func(w http.ResponseWriter, r *http.Request) { render.JSON(w, r, automationStatus()) })
+	r.Put("/verge/automation", func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
+		if err == nil {
+			err = setOptions(data, true)
+		}
+		answer(w, r, err)
+	})
+	r.Post("/verge/automation/{id}/revert", func(w http.ResponseWriter, r *http.Request) { answer(w, r, revert(chi.URLParam(r, "id"))) })
+	r.Get("/verge/capture", func(w http.ResponseWriter, r *http.Request) {
+		lock.Lock()
+		defer lock.Unlock()
+		render.JSON(w, r, captureStatus())
+	})
+	r.Put("/verge/capture", func(w http.ResponseWriter, r *http.Request) {
+		var next captureOptions
+		err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&next)
+		if err == nil {
+			lock.Lock()
+			defer lock.Unlock()
+			err = startCapture(next)
+		}
+		answer(w, r, err)
+	})
+	r.Delete("/verge/capture", func(w http.ResponseWriter, r *http.Request) {
+		lock.Lock()
+		defer lock.Unlock()
+		stopCapture()
+		render.NoContent(w, r)
+	})
 	r.Get("/verge/config", func(w http.ResponseWriter, r *http.Request) {
 		lock.Lock()
 		defer lock.Unlock()
@@ -146,6 +248,7 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 		return err
 	}
 	loaded = !fresh
+	startAutomation()
 	route.Register(routes)
 	route.ReCreateServer(&route.Config{Addr: fmt.Sprintf("127.0.0.1:%d", port), Secret: secret})
 	return nil
@@ -187,6 +290,11 @@ func VergeNetworkChanged() {
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool { _ = c.Close(); return true })
 }
 
+// VergeNetworkIs tells the kind of network: 1 is Wi-Fi, 2 is cellular.
+//
+//export VergeNetworkIs
+func VergeNetworkIs(kind C.int) { networkIs(map[int]string{1: "wifi", 2: "cellular"}[int(kind)]) }
+
 //export VergeTrim
 func VergeTrim() { debug.FreeOSMemory() }
 
@@ -199,6 +307,11 @@ func main() {
 	_, _ = fmt.Sscan(os.Args[2], &port)
 	if err := start(os.Args[1], 0, port, os.Args[3], len(os.Args) > 4); err != nil {
 		log.Fatalln("%s", err)
+	}
+	// The tests type the kind of network.
+	lines := bufio.NewScanner(os.Stdin)
+	for lines.Scan() {
+		networkIs(lines.Text())
 	}
 	select {}
 }

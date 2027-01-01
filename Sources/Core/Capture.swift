@@ -42,12 +42,11 @@ struct FlowDetail: Decodable, Sendable {
     struct Route: Decodable, Sendable { var chains: [String]? }
     var proto: String?
     var error: String?
-    var reason: String?
     var requestHeaders: [String: [String]]?
     var responseHeaders: [String: [String]]?
     var actions: [Action]?
     var route: Route?
-    enum CodingKeys: String, CodingKey { case proto, error, reason, actions, route; case requestHeaders = "request-header", responseHeaders = "response-header" }
+    enum CodingKeys: String, CodingKey { case proto, error, actions, route; case requestHeaders = "request-header", responseHeaders = "response-header" }
 }
 
 struct FlowBody: Decodable, Sendable {

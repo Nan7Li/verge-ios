@@ -99,7 +99,7 @@ private struct FlowView: View {
                 Text(flow.url).font(.footnote.monospaced()).textSelection(.enabled)
                 LabeledContent(L("狀態"), value: "\(flow.status) · \(detail?.proto ?? "") · \(flow.duration) ms")
                 if let chains = detail?.route?.chains, !chains.isEmpty { LabeledContent(L("經過"), value: chains.reversed().joined(separator: " → ")) }
-                if let text = detail?.error ?? detail?.reason, !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.danger) }
+                if let text = detail?.error, !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.danger) }
                 ForEach(Array((detail?.actions ?? []).enumerated()), id: \.offset) { _, action in LabeledContent(action.module ?? L("修改"), value: [action.kind, action.detail ?? ""].joined(separator: " ")).font(.footnote) }
             }
             Segments(items: [(false, L("請求")), (true, L("回應"))], selection: showResponse) { showResponse = $0 }.listRowInsets(EdgeInsets()).listRowBackground(Color.clear)

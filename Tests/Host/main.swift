@@ -23,6 +23,6 @@ setvbuf(stdout, nil, _IONBF, 0)
 let words = CommandLine.arguments
 let host = CoreHost(home: URL(filePath: words[1]), port: Int(words[2])!, secret: words[3])
 Task {
-    do { try await host.start(fresh: words.count > 4, dns: [], tunnel: tunnel()); print("ready") } catch { print("error: \(error.localizedDescription)"); exit(1) }
+    do { try await host.start(fresh: words.count > 4, dns: [], tunnel: tunnel(), workers: UInt32(ProcessInfo.processInfo.environment["VERGE_WORKERS"] ?? "") ?? 0); print("ready") } catch { print("error: \(error.localizedDescription)"); exit(1) }
 }
 dispatchMain()

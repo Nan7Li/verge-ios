@@ -27,7 +27,7 @@ jobs:
       - run: bash tools/concord.sh ${{ matrix.target }}
   test:
     needs: core
-    strategy: {fail-fast: false, matrix: {test: [host-test, live-test, bench]}}
+    strategy: {fail-fast: false, matrix: {test: [host-test, live-test, bench, idle-memory]}}
     runs-on: macos-26
     timeout-minutes: 15
     steps:

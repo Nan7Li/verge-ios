@@ -15,9 +15,11 @@ actor CoreHost {
     init(home: URL, port: Int, secret: String) { self.home = home; self.port = port; self.secret = secret; automation = Automation(client: client, home: home) }
 
     /// `fresh`: the app sends the configuration in a moment. Until then nothing may leave the phone unproxied.
-    func start(fresh: Bool, dns: [String], tunnel: Int32?) async throws {
+    func start(fresh: Bool, dns: [String], tunnel: Int32?, workers: UInt32 = 0) async throws {
         if !fresh, !FileManager.default.fileExists(atPath: saved.path) { throw CoreSession.Failure(message: "no configuration yet, open the app first") }
-        guard concord_start(nil) == 0 else { throw CoreSession.Failure(message: "the core did not start") }
+        var options = ConcordIosOptions()
+        options.worker_threads = workers
+        guard concord_start(&options) == 0 else { throw CoreSession.Failure(message: "the core did not start") }
         try await client.call("core.hello", CoreClient.hello)
         try await client.call("core.init", ["home": home.path])
         if !dns.isEmpty { try await client.call("network.update", ["dnsServers": dns]) }

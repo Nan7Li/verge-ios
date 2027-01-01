@@ -162,6 +162,22 @@ func routes(r chi.Router) {
 		answer(w, r, err)
 	})
 	r.Post("/verge/automation/{id}/revert", func(w http.ResponseWriter, r *http.Request) { answer(w, r, revert(chi.URLParam(r, "id"))) })
+	r.Get("/verge/fetch", func(w http.ResponseWriter, r *http.Request) {
+		result, err := fetch(r.Context(), r.URL.Query().Get("via"), r.URL.Query().Get("url"))
+		if err != nil {
+			answer(w, r, err)
+			return
+		}
+		render.JSON(w, r, result)
+	})
+	r.Get("/verge/tailscale", func(w http.ResponseWriter, r *http.Request) {
+		result, err := tailscaleStatus(r.Context())
+		if err != nil {
+			answer(w, r, err)
+			return
+		}
+		render.JSON(w, r, result)
+	})
 	r.Get("/verge/capture", func(w http.ResponseWriter, r *http.Request) {
 		lock.Lock()
 		defer lock.Unlock()

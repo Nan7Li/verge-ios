@@ -20,17 +20,20 @@ fi
 [ "$(git -C "$tap" rev-parse HEAD)" = $tapcommit ] || { echo "verge-tap is not the expected commit"; exit 1; }
 rm -rf "$src/verge/tap"; mkdir "$src/verge/tap"
 cp "$tap"/core/internal/tap/*.go "$src/verge/tap/"; rm "$src"/verge/tap/*_test.go
+cp "$root"/Tunnel/Go/tap/*.go "$src/verge/tap/"
+cp "$root"/Tunnel/Go/outbound/*.go "$src/adapter/outbound/"
 change() { # file, old, new: fails when the line is not there any more
   grep -qF -- "$2" "$src/verge/tap/$1" || { echo "$1 has no '$2'"; exit 1; }
   perl -pi -e 'BEGIN{$a=shift;$b=shift} s/\Q$a\E/$b/' -- "$2" "$3" "$src/verge/tap/$1"
 }
 change store.go 'chunkSlots = 128' 'chunkSlots = 32'
+change proxy.go 'tlsConn := tls.Server(client,' 'if client.plain() { p.servePlain(r, client, target); return }; tlsConn := tls.Server(client,'
 change live.go 'streamChunkSlots    = 128' 'streamChunkSlots    = 32'
 change proxy.go 'MaxIdleConns: 128, MaxIdleConnsPerHost: 16' 'HTTP2: &http.HTTP2Config{MaxReceiveBufferPerStream: 256 << 10, MaxReceiveBufferPerConnection: 1 << 20}, MaxIdleConns: 16, MaxIdleConnsPerHost: 4'
 cd "$src"
 git checkout -q go.mod go.sum
 go get modernc.org/sqlite@v1.50.0 golang.org/x/net@v0.56.0 golang.org/x/sync@v0.21.0 golang.org/x/sys@v0.46.0 github.com/andybalholm/brotli@v1.1.1 github.com/klauspost/compress@v1.18.0 2>/dev/null
-tags=with_gvisor,with_low_memory,${TAILSCALE-no_tailscale},no_zerotier,no_easytier,no_fake_tcp
+tags=with_gvisor,with_low_memory,no_zerotier,no_easytier,no_fake_tcp
 flags=(-trimpath -tags "$tags" -ldflags "-s -w -X github.com/metacubex/mihomo/constant.Version=$version")
 if [ "$1" = ios ]; then
   sdk=$(xcrun --sdk iphoneos --show-sdk-path)

@@ -5,9 +5,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms))
 function session(secret = 'test') {
   const socket = net.connect(19091, '127.0.0.1'), waiting = new Map(), events = []
   let text = '', id = 0
-  socket.write(secret + '\n'); socket.on('error', () => {})
+  socket.write(secret + '\n'); socket.on('error', () => {}); setInterval(() => {}, 1000).unref()
   socket.on('data', d => { text += d; for (let n; (n = text.indexOf('\n')) >= 0; text = text.slice(n + 1)) { const m = JSON.parse(text.slice(0, n)); m.method ? events.push(m.params) : waiting.get(m.id)?.(m) } })
-  const raw = (method, params = {}) => new Promise((r, no) => { waiting.set(++id, r); socket.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); setTimeout(no, 15000, Error('no answer: ' + method)).unref() })
+  const raw = (method, params = {}) => new Promise((r, no) => { waiting.set(++id, r); socket.write(JSON.stringify({ jsonrpc: '2.0', id, method, params }) + '\n'); setTimeout(no, 15000, Error("no answer: " + method)) })
   return { socket, events, raw, call: async (m, p) => { const a = await raw(m, p); if (a.error) throw Error(m + ': ' + JSON.stringify(a.error)); return a.result } }
 }
 const rest = async (path, options = {}) => { const r = await fetch('http://127.0.0.1:19090' + path, { ...options, headers: { Authorization: 'Bearer test' } }); return { status: r.status, body: await r.text() } }
@@ -17,11 +17,11 @@ const config = (extra = {}) => JSON.stringify({ 'mixed-port': 17890, 'external-c
 const stranger = session('wrong'); await new Promise((r, no) => { stranger.socket.on('close', r); setTimeout(no, 3000, Error('a wrong secret was let in')).unref() })
 const a = session()
 await a.call('core.hello', { protocol: { min: 1, max: 1 }, client: { name: 'test', version: '0' } })
-assert.deepEqual(await a.call('verge.state'), { loaded: false })
+assert.deepEqual(await a.call('verge.state'), { loaded: false, capturing: false })
 assert.equal((await fetch('http://127.0.0.1:19090/version')).status, 401)
 console.log('version', (await rest('/version')).body)
 await a.call('verge.load', { config: config() })
-assert.deepEqual(await a.call('verge.state'), { loaded: true })
+assert.deepEqual(await a.call('verge.state'), { loaded: true, capturing: false })
 for (const path of ['/configs', '/proxies', '/rules', '/providers/proxies', '/providers/rules', '/connections', '/dns/query?name=localhost&type=A']) { const r = await rest(path); console.log(path, r.status, r.body.slice(0, 330)) }
 assert.equal((await rest('/proxies/Main', { method: 'PUT', body: JSON.stringify({ name: 'P 1/香港' }) })).status, 204)
 // A wrong configuration is refused, and the running one stays with its selection.

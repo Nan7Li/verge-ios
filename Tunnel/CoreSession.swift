@@ -21,7 +21,9 @@ final class CoreSession: @unchecked Sendable {
         }
     }
 
-    func send(_ message: Data) { message.withUnsafeBytes { _ = concord_send(id, $0.bindMemory(to: UInt8.self).baseAddress, message.count) } }
+    /// False when the session is not open.
+    @discardableResult
+    func send(_ message: Data) -> Bool { id != 0 && message.withUnsafeBytes { concord_send(id, $0.bindMemory(to: UInt8.self).baseAddress, message.count) } != 0 }
     func close() { concord_close(id) }
 }
 
@@ -30,19 +32,18 @@ final class CoreClient: @unchecked Sendable {
     private let lock = NSLock()
     private var waiting: [Int: CheckedContinuation<Any, Error>] = [:]
     private var next = 0
-    private var session: CoreSession!
+    /// Opens with the first call, because the core has to be started before.
+    private lazy var session = CoreSession { [weak self] in self?.take($0) }
     /// Gets the data of every subscription.
     var event: @Sendable (Any) -> Void = { _ in }
 
-    init() {
-        session = CoreSession { [weak self] data in
-            guard let self, let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
-            if message["method"] as? String == "$/event" {
-                if let data = (message["params"] as? [String: Any])?["data"] { event(data) }
-            } else if let id = message["id"] as? Int, let done = lock.withLock({ self.waiting.removeValue(forKey: id) }) {
-                if let error = message["error"] as? [String: Any] { done.resume(throwing: CoreSession.Failure(message: error["message"] as? String ?? "\(error)")) }
-                else { done.resume(returning: message["result"] ?? [:]) }
-            }
+    private func take(_ data: Data) {
+        guard let message = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        if message["method"] as? String == "$/event" {
+            if let data = (message["params"] as? [String: Any])?["data"] { event(data) }
+        } else if let id = message["id"] as? Int, let done = lock.withLock({ self.waiting.removeValue(forKey: id) }) {
+            if let error = message["error"] as? [String: Any] { done.resume(throwing: CoreSession.Failure(message: error["message"] as? String ?? "\(error)")) }
+            else { done.resume(returning: message["result"] ?? [:]) }
         }
     }
 
@@ -52,7 +53,7 @@ final class CoreClient: @unchecked Sendable {
         let message = try JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "id": id, "method": method, "params": params])
         return try await withCheckedThrowingContinuation { done in
             lock.withLock { waiting[id] = done }
-            session.send(message)
+            if !lock.withLock({ session }).send(message), let done = lock.withLock({ waiting.removeValue(forKey: id) }) { done.resume(throwing: CoreSession.Failure(message: "the core does not listen")) }
         }
     }
 

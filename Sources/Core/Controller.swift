@@ -217,7 +217,7 @@ struct Controller: Controlling {
     func setCapturing(_ on: Bool) async throws { try await link.call("verge.capture", ["on": on]) as Data }
     func flows() async throws -> [Flow] {
         struct Reply: Decodable { var exchanges: [Flow] }
-        return try await link.call("mitm.query", ["limit": 250], as: Reply.self).exchanges
+        return try await link.call("mitm.query", ["limit": 64], as: Reply.self).exchanges
     }
     func detail(_ id: Int) async throws -> FlowDetail? {
         struct Reply: Decodable { var result: FlowDetail? }

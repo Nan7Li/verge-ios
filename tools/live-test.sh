@@ -9,13 +9,14 @@ cat > "$dir/p.yaml" <<'Y'
 proxies:
   - {name: "P 1/香港", type: http, server: 127.0.0.1, port: 19999}
 Y
+printf 'payload:\n  - "+.ads.test"\n' > "$dir/ads.yaml"
 cat > "$dir/config.json" <<'J'
 {"mixed-port": 17890, "external-controller": "0.0.0.0:1", "secret": "other", "mode": "rule", "log-level": "debug",
  "proxies": [{"name": "HK 01", "type": "http", "server": "127.0.0.1", "port": 19998}],
  "proxy-providers": {"sub": {"type": "file", "path": "./p.yaml"}},
  "proxy-groups": [{"name": "Main", "type": "select", "proxies": ["Auto", "DIRECT", "HK 01"], "use": ["sub"]},
   {"name": "Auto", "type": "url-test", "proxies": ["DIRECT", "HK 01"], "url": "http://127.0.0.1:19081/", "interval": 300}],
- "rule-providers": {"ads": {"type": "inline", "behavior": "domain", "payload": ["+.ads.test"]}},
+ "rule-providers": {"ads": {"type": "file", "behavior": "domain", "path": "./ads.yaml"}},
  "rules": ["RULE-SET,ads,REJECT", "DOMAIN-SUFFIX,example.com,Main", "MATCH,DIRECT"]}
 J
 python3 -m http.server 19081 --bind 127.0.0.1 --directory "$dir/www" >/dev/null 2>&1 & web=$!

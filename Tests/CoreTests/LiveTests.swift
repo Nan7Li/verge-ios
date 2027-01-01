@@ -83,7 +83,8 @@ final class LiveTests: XCTestCase {
         try await api.setCapturing(false)
         // Every question to the DNS reaches the log.
         let poke = Task { while !Task.isCancelled { _ = try? await api.resolve("localhost"); try? await Task.sleep(for: .milliseconds(300)) } }
-        for try await entry in api.queries() { XCTAssertFalse(entry.domain.isEmpty); break }
+        var seen = 0
+        for try await entry in api.queries() { XCTAssertFalse(entry.domain.isEmpty); seen += 1; if seen == 10 { break } }
         poke.cancel()
     }
 

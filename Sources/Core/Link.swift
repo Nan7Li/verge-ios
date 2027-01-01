@@ -68,6 +68,8 @@ final class Link: @unchecked Sendable {
         guard let message = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
         if message["method"] as? String == "$/event", let params = message["params"] as? [String: Any], let sub = params["sub"] as? Int, let data = params["data"] {
             for item in data as? [Any] ?? [data] { if let item = try? JSONSerialization.data(withJSONObject: item, options: .fragmentsAllowed) { streams[sub]?(item) } }
+            // The core stops after a few batches that nobody confirmed.
+            if let connection, let more = try? JSONSerialization.data(withJSONObject: ["jsonrpc": "2.0", "method": "$/credit", "params": ["sub": sub, "n": 1]]) { connection.send(content: more + [10], completion: .idempotent) }
         } else if let id = message["id"] as? Int, let done = waiting.removeValue(forKey: id) {
             if let error = message["error"] as? [String: Any] { done(.failure(ControllerError.refused(400, error["message"] as? String ?? ""))) }
             else { done(Result { try JSONSerialization.data(withJSONObject: message["result"] ?? [:], options: .fragmentsAllowed) }) }

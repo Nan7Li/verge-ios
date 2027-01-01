@@ -121,7 +121,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     /// The DNS servers of the network below, for what a configuration sends to `system`.
     private static func resolvers() -> [String] {
-        var state = __res_9_state()
+        var state: __res_9_state = .init()
         guard res_9_ninit(&state) == 0 else { return [] }
         defer { res_9_ndestroy(&state) }
         var servers = [res_9_sockaddr_union](repeating: .init(), count: Int(MAXNS))

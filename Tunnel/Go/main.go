@@ -23,6 +23,7 @@ import (
 	"github.com/metacubex/chi/render"
 	"github.com/metacubex/http"
 	"github.com/metacubex/mihomo/component/geodata"
+	"github.com/metacubex/mihomo/component/geodata/memconservative"
 	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/mmdb"
 	"github.com/metacubex/mihomo/component/process"
@@ -247,6 +248,9 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 	// The extension is killed near 50 MB, Swift and the system included.
 	debug.SetMemoryLimit(34 << 20)
 	debug.SetGCPercent(40)
+	geodata.VergeSite = func(list string) ([]byte, error) {
+		return memconservative.Decode(constant.Path.GetAssetLocation("geosite.dat"), list)
+	}
 	// The tests open a tunnel of their own, which needs root.
 	test := os.Getenv("VERGE_TUN")
 	if fd > 0 || test != "" {

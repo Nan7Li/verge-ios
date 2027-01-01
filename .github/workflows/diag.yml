@@ -12,4 +12,5 @@ jobs:
       - uses: actions/setup-go@v5
         with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
       - run: VERGE_TAGS=verge_probe bash tools/core.sh host
+      - run: cd build/mihomo && if [ -d ../../Tunnel/Go/router ]; then GEOSITE=$GITHUB_WORKSPACE/build/core/geosite.dat go test -v -run Verge ./component/geodata/router; fi
       - run: bash tools/bench.sh ${{ matrix.stack }}

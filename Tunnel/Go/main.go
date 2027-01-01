@@ -258,11 +258,10 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 	if fd > 0 || test != "" {
 		stack, mtu := constant.TunGvisor, uint32(4064)
 		if test != "" {
-			_, _ = fmt.Sscan(os.Getenv("VERGE_MTU"), &mtu)
 			stack = constant.StackTypeMapping[test]
 		}
 		tun = LC.Tun{
-			Enable: true, Device: os.Getenv("VERGE_TUN_NAME"), FileDescriptor: fd, Stack: stack, MTU: mtu, RecvMsgX: os.Getenv("VERGE_RECV") != "", // SendMsgX can freeze the system
+			Enable: true, Device: os.Getenv("VERGE_TUN_NAME"), FileDescriptor: fd, Stack: stack, MTU: mtu, RecvMsgX: true, // SendMsgX can freeze the system
 			DNSHijack:    []string{"0.0.0.0:53"},
 			Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")},
 			Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")},

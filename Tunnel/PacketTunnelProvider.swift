@@ -33,6 +33,8 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         VergeStop()
     }
 
+    override func sleep() async { VergeTrim() }
+
     private static var settings: NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
         // The same addresses as in Go/main.go.

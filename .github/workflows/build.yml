@@ -5,14 +5,7 @@ on:
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
-      pages:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - name: Every page opens
-        run: bash tools/pages-test.sh
-  screenshots:
+      screenshots:
         description: Take simulator screenshots (slower)
         type: boolean
         default: false
@@ -39,6 +32,13 @@ jobs:
         run: bash tools/core.sh host
       - name: Test
         run: bash tools/${{ matrix.test }}-test.sh
+  pages:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every page opens
+        run: bash tools/pages-test.sh
   ipa:
     runs-on: macos-26
     timeout-minutes: 20

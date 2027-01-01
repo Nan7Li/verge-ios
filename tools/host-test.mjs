@@ -18,11 +18,11 @@ const stranger = session('wrong'); await new Promise((r, no) => { stranger.socke
 const a = session()
 await a.call('core.hello', { protocol: { min: 1, max: 1 }, client: { name: 'test', version: '0' } })
 assert.deepEqual(await a.call('verge.state'), { loaded: false, capturing: false })
-// The core opens this port on its own a moment after it started.
+await a.call('verge.load', { config: config() })
+// The core opens this port with the first configuration, a moment after it was accepted.
 for (let i = 0; i < 20; i++) { try { await fetch('http://127.0.0.1:19090/version'); break } catch { await wait(100) } }
 assert.equal((await fetch('http://127.0.0.1:19090/version')).status, 401)
 console.log('version', (await rest('/version')).body)
-await a.call('verge.load', { config: config() })
 assert.deepEqual(await a.call('verge.state'), { loaded: true, capturing: false })
 for (const path of ['/configs', '/proxies', '/rules', '/providers/proxies', '/providers/rules', '/connections', '/dns/query?name=localhost&type=A']) { const r = await rest(path); console.log(path, r.status, r.body.slice(0, 330)) }
 assert.equal((await rest('/proxies/Main', { method: 'PUT', body: JSON.stringify({ name: 'P 1/香港' }) })).status, 204)

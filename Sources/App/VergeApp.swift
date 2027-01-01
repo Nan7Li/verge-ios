@@ -39,7 +39,7 @@ final class Session {
         if let data = UserDefaults.standard.data(forKey: "servers"), let saved = try? JSONDecoder().decode([Server].self, from: data) {
             servers = saved.map { var server = $0; server.secret = Keychain.read(server.id) ?? ""; return server }
         }
-        if ProcessInfo.processInfo.arguments.contains("-demo") { return startDemo() }
+        if ProcessInfo.processInfo.arguments.contains("-demo") { startDemo(); return }
         let last = UserDefaults.standard.string(forKey: "current")
         if let server = servers.first(where: { $0.id.uuidString == last }) ?? servers.first { open(server) }
     }

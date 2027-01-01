@@ -1,0 +1,166 @@
+失敗	失败	Failed
+低於 200 ms	低于 200 ms	Below 200 ms
+800 ms 以上	800 ms 以上	800 ms or above
+測速失敗	测速失败	Test failed
+未測速	未测速	Not tested
+規則	规则	Rules
+全局	全局	Global
+直連	直连	Direct
+代理	代理	Proxies
+攔截	拦截	Reject
+離線，正在重新連線	离线，正在重新连接	Offline, reconnecting
+重試	重试	Retry
+運行中	运行中	Running
+連線中	连接中	Connecting
+離線	离线	Offline
+連線時間	连接时间	Start time
+實時速率	实时速率	Live speed
+累計流量	累计流量	Total traffic
+活躍 {0}	活跃 {0}	Active {0}
+已關閉 {0}	已关闭 {0}	Closed {0}
+斷開	断开	Close
+複製目標	复制目标	Copy target
+沒有已關閉的連線	没有已关闭的连接	No closed connections
+沒有活躍的連線	没有活跃的连接	No active connections
+連線	连接	Connections
+搜尋域名、IP、進程、規則	搜索域名、IP、进程、规则	Search host, IP, process, rule
+繼續	继续	Resume
+暫停	暂停	Pause
+排序	排序	Sort
+出口	出口	Outbound
+全部	全部	All
+清空記錄	清空记录	Clear closed
+全部斷開	全部断开	Close all
+更多操作	更多操作	More actions
+斷開全部 {0} 條連線？	断开全部 {0} 条连接？	Close all {0} connections?
+正在進行的下載和通話會中斷。	正在进行的下载和通话会中断。	Downloads and calls in progress will be interrupted.
+下載	下载	Download
+上傳	上传	Upload
+累計	累计	Total
+目標	目标	Target
+目標 IP	目标 IP	Target IP
+來源	来源	Source
+進程	进程	Process
+協議	协议	Protocol
+路由	路由	Route
+鏈路	链路	Chain
+流量	流量	Traffic
+開始時間	开始时间	Started
+斷開連線	断开连接	Close connection
+連線詳情	连接详情	Connection details
+完成	完成	Done
+概覽	概览	Overview
+開啟 TUN？	开启 TUN？	Turn on TUN?
+關閉 TUN？	关闭 TUN？	Turn off TUN?
+開啟	开启	Turn on
+關閉	关闭	Turn off
+那台設備上的連線會短暫中斷。如果 iPhone 也透過它上網，可能會連不回來。	那台设备上的连接会短暂中断。如果 iPhone 也通过它上网，可能会连不回来。	Connections on that device will drop briefly. If this iPhone goes online through it, you may not be able to reconnect.
+上傳速率	上传速率	Upload
+累計 {0} · 峰值 {1}	累计 {0} · 峰值 {1}	Total {0} · Peak {1}
+下載速率	下载速率	Download
+主節點延遲	主节点延迟	Primary latency
+活躍連線	活跃连接	Active connections
+記憶體 {0}	内存 {0}	Memory {0}
+測速全部	测速全部	Test all
+停止	停止	Stop
+節點延遲	节点延迟	Node latency
+代理服務	代理服务	Proxy service
+允許區域網連接	允许局域网连接	Allow LAN
+監聽端口	监听端口	Listen port
+點一下複製	点一下复制	Tap to copy
+內核	内核	Core
+示範	演示	Demo
+代理組 {0}	代理组 {0}	Groups {0}
+規則 {0}	规则 {0}	Rules {0}
+規則集 {0}	规则集 {0}	Rule sets {0}
+目前代理	当前代理	Current proxies
+沒有可用的代理組	没有可用的代理组	No proxy groups available
+{0} 個節點	{0} 个节点	{0} nodes
+新增控制器	添加控制器	Add controller
+較早	较早	Earlier
+現在	现在	Now
+實時流量	实时流量	Network activity
+上傳 {0}，下載 {1}	上传 {0}，下载 {1}	Upload {0}, download {1}
+更多	更多	More
+操作沒有成功	操作没有成功	That didn't work
+好	好	OK
+用 iPhone 控制電腦或路由器上的 Mihomo：看流量、換節點、測延遲。	用 iPhone 控制电脑或路由器上的 Mihomo：看流量、换节点、测延迟。	Control Mihomo on your computer or router from your iPhone: watch traffic, switch nodes, test latency.
+連接控制器	连接控制器	Connect a controller
+先看看示範	先看看演示	Try the demo
+地址	地址	Address
+訪問密鑰（沒有就留空）	访问密钥（没有就留空）	API secret (leave empty if none)
+名稱（可不填）	名称（可不填）	Name (optional)
+我知道風險，仍要連接	我知道风险，仍要连接	I understand the risk, connect anyway
+這是公網地址，而且沒有加密，密鑰可能在路上被看到。建議改用 HTTPS 或 Tailscale。	这是公网地址，而且没有加密，密钥可能在途中被看到。建议改用 HTTPS 或 Tailscale。	This is a public address without encryption, so others may see the secret on the way. Use HTTPS or Tailscale instead.
+在電腦上的 Verge	在电脑上的 Verge	In Verge on your computer
+1. 打開「設定 → 網絡 → 外部控制器」並啟用。	1. 打开「设置 → 网络 → 外部控制器」并启用。	1. Open Settings → Network → External controller and enable it.
+2. 監聽地址改成 0.0.0.0:9097，並設定訪問密鑰。	2. 监听地址改成 0.0.0.0:9097，并设置访问密钥。	2. Change the listen address to 0.0.0.0:9097 and set an API secret.
+3. 在上面填電腦的區域網地址，例如 192.168.1.2:9097。	3. 在上面填电脑的局域网地址，例如 192.168.1.2:9097。	3. Enter the computer's LAN address above, for example 192.168.1.2:9097.
+控制器	控制器	Controller
+取消	取消	Cancel
+連接	连接	Connect
+日誌	日志	Logs
+網站測試	网站测试	Site test
+刪除	删除	Delete
+編輯	编辑	Edit
+離開示範	离开演示	Leave the demo
+外觀	外观	Appearance
+測速網址	测速网址	Test URL
+設定	设置	Settings
+版本	版本	Version
+原版 Verge 桌面版	原版 Verge 桌面版	The original Verge for desktop
+關於	关于	About
+這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge。	这是非官方的 iOS 版本，界面设计和图标来自 zzzgydi/verge。	An unofficial iOS version. The interface design and icon come from zzzgydi/verge.
+刪除這個控制器？	删除这个控制器？	Delete this controller?
+複製	复制	Copy
+沒有符合條件的日誌	没有符合条件的日志	No matching logs
+包含關鍵詞	包含关键词	Include keywords
+接收級別	接收级别	Log level
+分享日誌	分享日志	Share logs
+清空日誌	清空日志	Clear logs
+經過	经过	Through
+由控制器那台設備發出請求，測的是它的網絡，不是 iPhone 的。能連上不代表服務在該地區可用。	由控制器那台设备发出请求，测的是它的网络，不是 iPhone 的。能连上不代表服务在该地区可用。	The controller's device makes the requests, so this tests its network, not the iPhone's. A reachable site may still be unavailable in that region.
+開始	开始	Start
+原始順序	原始顺序	Original order
+延遲	延迟	Latency
+名稱	名称	Name
+直連模式	直连模式	Direct mode
+所有連線都不經過代理節點。	所有连接都不经过代理节点。	No connection goes through a proxy node.
+切換至規則模式	切换至规则模式	Switch to Rule mode
+沒有代理組	没有代理组	No proxy groups
+內核未連線	内核未连接	Core disconnected
+搜尋節點或協議	搜索节点或协议	Search nodes or protocols
+隱藏不可用	隐藏不可用	Hide unavailable
+排序和篩選	排序和筛选	Sort and filter
+選最快	选最快	Fastest
+測速本組	测速本组	Test group
+本組延遲分佈	本组延迟分布	Group latency distribution
+沒有符合的節點	没有符合的节点	No matching nodes
+未知	未知	Unknown
+測速	测速	Test
+複製名稱	复制名称	Copy name
+手動	手动	Select
+自動	自动	Auto
+故障轉移	故障转移	Fallback
+均衡	均衡	Balance
+鏈式	链式	Relay
+生效規則 {0}	生效规则 {0}	Active rules {0}
+沒有規則集	没有规则集	No rule sets
+沒有規則	没有规则	No rules
+搜尋規則或規則集	搜索规则或规则集	Search rules or rule sets
+全部更新	全部更新	Update all
+其他所有連線	其他所有连接	Everything else
+命中 {0}	命中 {0}	{0} hits
+複製規則	复制规则	Copy rule
+{0} 條	{0} 条	{0} rules
+更新 {0}	更新 {0}	Update {0}
+跟隨系統	跟随系统	System
+淺色	浅色	Light
+深色	深色	Dark
+無法把密鑰存進鑰匙圈	无法把密钥存进钥匙串	The secret could not be saved in the keychain
+地址格式不對，例如 192.168.1.2:9097	地址格式不对，例如 192.168.1.2:9097	That address isn't valid. Example: 192.168.1.2:9097
+訪問密鑰不對	访问密钥不对	Wrong API secret
+連不到控制器：{0}	连不到控制器：{0}	Can't reach the controller: {0}
+控制器拒絕了這個操作（{0}）{1}	控制器拒绝了这个操作（{0}）{1}	The controller refused this ({0}) {1}
+這個地址有回應，但不是 Mihomo 控制器	这个地址有回应，但不是 Mihomo 控制器	Something answers at this address, but it isn't a Mihomo controller
+連線中斷	连接中断	Connection lost

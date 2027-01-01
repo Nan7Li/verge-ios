@@ -88,15 +88,18 @@ final class LiveTests: XCTestCase {
         for try await value in api.memory() where value.inuse > 0 { break }
         for try await _ in api.connections() { break }
         let lines = api.logs(level: "debug")
-        let poke = Task { while !Task.isCancelled { _ = try? await api.delay(of: "DIRECT", provider: nil, url: site, timeout: 1000); _ = try? await URLSession(configuration: proxied).data(from: URL(string: site)!); try? await Task.sleep(for: .milliseconds(300)) } }
+        // URLSession goes around a proxy for loopback addresses, curl does not.
+        let poke = Task {
+            while !Task.isCancelled {
+                let curl = Process()
+                curl.executableURL = URL(filePath: "/usr/bin/curl")
+                curl.arguments = ["-s", "-m", "2", "-o", "/dev/null", "-x", "http://127.0.0.1:17890", site]
+                try? curl.run()
+                try? await Task.sleep(for: .milliseconds(300))
+            }
+        }
         for try await line in lines { XCTAssertFalse(line.payload.isEmpty); break }
         poke.cancel()
-    }
-
-    private var proxied: URLSessionConfiguration {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.connectionProxyDictionary = ["HTTPEnable": 1, "HTTPProxy": "127.0.0.1", "HTTPPort": 17890, "ExceptionsList": [String]()]
-        return configuration
     }
 
     @MainActor

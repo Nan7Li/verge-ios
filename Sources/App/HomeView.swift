@@ -175,7 +175,7 @@ struct HomeView: View {
                 .disabled(!session.vpn.isOn)
             Text(L("開啟後由系統保持 VPN 連接，斷線會自動重連。")).font(.caption).foregroundStyle(Theme.secondary)
             Toggle(isOn: Binding { (store.isOnline ? store.config?.ipv6 : session.settings.ipv6) ?? false } set: { on in Task { await session.set(.ipv6(on)) } }) { Text("IPv6").font(.body.weight(.semibold)) }
-            Toggle(isOn: Binding { (store.isOnline ? store.config?.allowLan : session.settings.allowLan) ?? false } set: { on in Task { await session.set(.allowLan(on)) } }) { Text(L("允許區域網連接")).font(.body.weight(.semibold)) }
+            Toggle(isOn: Binding { (store.isOnline ? store.config?.allowLan : session.settings.allowLan) ?? false } set: { on in Task { await session.set(.allowLan(on, port: session.settings.port ?? CoreSettings.lanPort)) } }) { Text(L("允許區域網連接")).font(.body.weight(.semibold)) }
             if store.isOnline, let port = store.config?.listenPort {
                 HStack {
                     Text(L("監聽端口")).font(.body.weight(.semibold))

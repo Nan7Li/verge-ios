@@ -37,6 +37,7 @@ struct MoreView: View {
     @AppStorage("look") private var look = Look.system
     @AppStorage("accent") private var accent = ""
     @AppStorage("testURL") private var testURL = ""
+    @State private var custom: Color?
 
     var body: some View {
         @Bindable var session = session
@@ -89,7 +90,12 @@ struct MoreView: View {
                 }
                 .buttonStyle(.plain).accessibilityLabel(preset.name).accessibilityAddTraits(on ? .isSelected : [])
             }
-            ColorPicker(L("自訂顏色"), selection: Binding { Theme.primary } set: { accent = Accent.text($0) }, supportsOpacity: false).labelsHidden()
+            ColorPicker(L("自訂顏色"), selection: Binding { custom ?? Theme.primary } set: { custom = $0 }, supportsOpacity: false).labelsHidden()
+                // A new accent draws everything again and closes the picker, so it waits for the finger.
+                .task(id: custom) {
+                    guard let custom, (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                    accent = Accent.text(custom)
+                }
         }
     }
 }

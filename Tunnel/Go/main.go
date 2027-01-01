@@ -123,6 +123,9 @@ func takeList(name string, body io.Reader) error {
 		return err
 	}
 	// The core ends the whole process over a broken list, so it is checked first.
+	// Reading a list takes a lot for a moment, so what the step before left behind is returned to the system.
+	debug.FreeOSMemory()
+	defer debug.FreeOSMemory()
 	if name == "geoip.metadb" {
 		if !mmdb.Verify(path + ".new") {
 			return errors.New("the list is damaged")
@@ -143,6 +146,7 @@ func takeList(name string, body io.Reader) error {
 	}
 	mmdb.ReloadIP()
 	geodata.ClearGeoSiteCache()
+	debug.FreeOSMemory()
 	if !loaded {
 		return nil
 	}

@@ -322,7 +322,8 @@ struct TailscaleView: View {
 struct ListsView: View {
     private static let names = ["geoip.metadb", "geosite.dat"]
     @Environment(Store.self) private var store
-    @AppStorage("listsUpdated") private var updated = 0.0
+    // A new version of the app brings its own lists.
+    @AppStorage("listsUpdated-\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] ?? "")") private var updated = 0.0
     @State private var busy = false
     @State private var done = false
 

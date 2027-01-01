@@ -120,7 +120,7 @@ struct DiagnosticsView: View {
         guard session.isOn else { return results = [(L("VPN"), .bad(L("沒有連接，請先到概覽頁連接。")))] }
         results.append((L("VPN"), .good(L("已連接"))))
         let api = store.api
-        do { results.append((L("內核"), .good("Mihomo " + (try await api.version())))) } catch { return results.append((L("內核"), .bad(error.localizedDescription))) }
+        do { results.append((L("內核"), .good("Concord " + (try await api.version())))) } catch { return results.append((L("內核"), .bad(error.localizedDescription))) }
         do {
             let found = try await api.resolve("www.apple.com")
             results.append(("DNS", found.isEmpty ? .bad(L("沒有查到結果，DNS 伺服器可能連不上")) : .good(found.joined(separator: ", "))))

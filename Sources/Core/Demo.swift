@@ -11,7 +11,7 @@ actor Demo: Controlling {
         ("英國 01", "Trojan", 0), ("台灣 01", "Hysteria2", nil),
     ]
 
-    func version() -> String { "v1.19.36" }
+    func version() -> String { "v0.1.1" }
     func config() -> CoreConfig { current }
     func patch(_ change: ConfigChange) {
         switch change {

@@ -196,7 +196,7 @@ struct HomeView: View {
             HStack {
                 Text(session.isDemo ? L("示範") : library.selected?.name ?? L("還沒有選擇配置")).font(.body.weight(.semibold)).lineLimit(1)
                 Spacer()
-                Text("Mihomo \(store.version)").font(.footnote.monospaced()).foregroundStyle(Theme.secondary)
+                Text("Concord \(store.version)").font(.footnote.monospaced()).foregroundStyle(Theme.secondary)
             }
             HStack(spacing: 16) {
                 Button(L("代理組 \(store.snapshot.visibleGroups(mode: .rule).count)")) { session.tab = .proxies }

@@ -127,7 +127,7 @@ final class LiveTests: XCTestCase {
     func testStreams() async throws {
         for try await _ in api.traffic() { break }
         for try await value in api.memory() where value.inuse > 0 { break }
-        for try await _ in api.connections() { break }
+        for try await _ in api.connections(every: 1) { break }
         let lines = api.logs(level: "debug")
         // URLSession goes around a proxy for loopback addresses, curl does not.
         let poke = Task {

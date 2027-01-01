@@ -25,6 +25,11 @@ final class Store {
     private(set) var closed: [Connection] = []
     var connectionsPaused = false { didSet { if !connectionsPaused { connections = latest } } }
     private var latest: [Connection] = []
+    /// Every list of the connections costs the core memory and time, so it comes often only while it is looked at.
+    private var interval = 5 { didSet { if interval != oldValue { intervalChanged?.yield() } } }
+    private var intervalChanged: AsyncStream<Void>.Continuation?
+
+    func watchConnections(_ closely: Bool) { interval = closely ? 1 : 5 }
 
     private(set) var logs: [LogLine] = []
     var logsPaused = false
@@ -107,7 +112,7 @@ final class Store {
         let api = api
         try await withThrowingTaskGroup(of: Void.self) { group in
             group.addTask { for try await value in api.traffic() { await self.add(value) } }
-            group.addTask { for try await value in api.connections() { await self.add(value) } }
+            group.addTask { try await self.followConnections() }
             group.addTask {
                 // Some builds have no memory reading; the page then shows a dash.
                 do { for try await value in api.memory() { await self.add(value) } } catch {}
@@ -120,6 +125,26 @@ final class Store {
         }
     }
 
+    private func followConnections() async throws {
+        let api = api
+        let (changes, continuation) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        intervalChanged = continuation
+        defer { continuation.finish() }
+        while !Task.isCancelled {
+            let seconds = interval
+            // Whichever ends first: the stream, which is an error, or the wish for another interval.
+            try await withThrowingTaskGroup(of: Bool.self) { group in
+                group.addTask {
+                    for try await value in api.connections(every: seconds) { await self.add(value, after: seconds) }
+                    return false
+                }
+                group.addTask { for await _ in changes { return true }; return true }
+                defer { group.cancelAll() }
+                if try await group.next() == false { throw ControllerError.unreachable(L("連線中斷")) }
+            }
+        }
+    }
+
     private func add(_ value: Traffic) {
         history.append(value)
         if history.count > Self.samples { history.removeFirst(history.count - Self.samples) }
@@ -128,14 +153,14 @@ final class Store {
 
     private func add(_ value: Memory) { if value.inuse > 0 { memory = value.inuse } }
 
-    func add(_ value: ConnectionSnapshot) {
+    func add(_ value: ConnectionSnapshot, after seconds: Int = 1) {
         total = Traffic(up: value.uploadTotal, down: value.downloadTotal)
         let before = Dictionary(latest.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         let now = (value.connections ?? []).map { connection in
             var connection = connection
             if let old = before[connection.id] {
-                connection.upRate = max(0, connection.upload - old.upload)
-                connection.downRate = max(0, connection.download - old.download)
+                connection.upRate = max(0, connection.upload - old.upload) / seconds
+                connection.downRate = max(0, connection.download - old.download) / seconds
             }
             return connection
         }

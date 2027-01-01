@@ -101,7 +101,7 @@ actor Demo: Controlling {
         every { tick in Self.wave(tick + Store.samples) } before: { (0..<Store.samples).map(Self.wave) }
     }
     nonisolated func memory() -> AsyncThrowingStream<Memory, Error> { every { _ in Memory(inuse: 75_900_000) } }
-    nonisolated func connections() -> AsyncThrowingStream<ConnectionSnapshot, Error> {
+    nonisolated func connections(every seconds: Int) -> AsyncThrowingStream<ConnectionSnapshot, Error> {
         let hosts: [(String, String, [String], String, String)] = [
             ("www.youtube.com", "Safari", ["日本 01", "流媒體"], "RuleSet", "streaming"), ("rr3---sn-i3b.googlevideo.com", "Safari", ["日本 01", "流媒體"], "RuleSet", "streaming"),
             ("api.github.com", "git", ["香港 01", "默認代理"], "DomainSuffix", "github.com"), ("claude.ai", "Chrome", ["美國 01", "AI 服務"], "RuleSet", "ai"),

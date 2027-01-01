@@ -47,7 +47,7 @@ protocol Controlling: Sendable {
     func stopCapture() async throws
     func traffic() -> AsyncThrowingStream<Traffic, Error>
     func memory() -> AsyncThrowingStream<Memory, Error>
-    func connections() -> AsyncThrowingStream<ConnectionSnapshot, Error>
+    func connections(every seconds: Int) -> AsyncThrowingStream<ConnectionSnapshot, Error>
     func logs(level: String) -> AsyncThrowingStream<RawLog, Error>
 }
 
@@ -215,7 +215,7 @@ struct Controller: Controlling {
 
     func traffic() -> AsyncThrowingStream<Traffic, Error> { stream("/traffic") }
     func memory() -> AsyncThrowingStream<Memory, Error> { stream("/memory") }
-    func connections() -> AsyncThrowingStream<ConnectionSnapshot, Error> { stream("/connections?interval=1000") }
+    func connections(every seconds: Int) -> AsyncThrowingStream<ConnectionSnapshot, Error> { stream("/connections?interval=\(seconds * 1000)") }
     func logs(level: String) -> AsyncThrowingStream<RawLog, Error> { stream("/logs?level=\(Self.encode(level))") }
 
     private func stream<T: Decodable & Sendable>(_ path: String) -> AsyncThrowingStream<T, Error> {

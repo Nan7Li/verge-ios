@@ -4,7 +4,8 @@ permissions: {contents: read}
 concurrency: {group: "diag-${{ github.ref }}", cancel-in-progress: true}
 jobs:
   bench:
-    strategy: {fail-fast: false, matrix: {mtu: [4064, 9000]}}
+    strategy: {fail-fast: false, matrix: {mtu: [4064, 9000], recv: ["", "1"]}}
+    name: bench-${{ matrix.mtu }}-${{ matrix.recv }}
     runs-on: macos-26
     timeout-minutes: 12
     steps:
@@ -12,13 +13,13 @@ jobs:
       - uses: actions/setup-go@v5
         with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
       - run: VERGE_TAGS=verge_probe bash tools/core.sh host
-      - run: VERGE_MTU=${{ matrix.mtu }} bash tools/bench.sh gvisor
+      - run: VERGE_RECV=${{ matrix.recv }} VERGE_MTU=${{ matrix.mtu }} bash tools/bench.sh gvisor
   test:
-    strategy: {fail-fast: false, matrix: {test: [memory, capture, features]}}
+    strategy: {fail-fast: false, matrix: {test: [live]}}
     runs-on: macos-26
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
-      - run: bash tools/core.sh host && bash tools/${{ matrix.test }}-test.sh
+      - run: bash tools/live-test.sh

@@ -67,6 +67,8 @@ struct ConnectionsView: View {
                 } label: { Image(systemName: "ellipsis.circle") }.accessibilityLabel(L("更多操作"))
             }
         }
+        .onAppear { store.watchConnections(true) }
+        .onDisappear { store.watchConnections(false) }
         .confirmationDialog(L("斷開全部 \(store.connections.count) 條連線？"), isPresented: $confirmAll, titleVisibility: .visible) {
             Button(L("全部斷開"), role: .destructive) { Task { await store.closeAll() } }
         } message: { Text(L("正在進行的下載和通話會中斷。")) }

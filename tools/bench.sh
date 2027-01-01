@@ -15,7 +15,7 @@ rules:[...[...Array(5000)].map((_,i)=>`DOMAIN-SUFFIX,a${i}.test,Main`),"GEOSITE,
 head -c 200000000 /dev/zero > "$dir/big"
 cat > "$dir/net.js" <<'J'
 const http=require("http"),net=require("net"),fs=require("fs");
-if(process.argv[2]=="web")http.createServer((q,r)=>q.url=="/big"?fs.createReadStream(process.argv[3]+"/big",{highWaterMark:1<<20}).pipe(r):r.write("x")).listen(19191,"127.0.0.1");
+if(process.argv[2]=="web")http.createServer((q,r)=>q.method=="PUT"?q.on("data",()=>{}).on("end",()=>r.end()):q.url=="/big"?fs.createReadStream(process.argv[3]+"/big",{highWaterMark:1<<20}).pipe(r):r.write("x")).listen(19191,"127.0.0.1");
 if(process.argv[2]=="proxy")http.createServer().on("connect",(q,a)=>{const b=net.connect(19191,"127.0.0.1",()=>{a.write("HTTP/1.1 200 OK\r\n\r\n");a.pipe(b).pipe(a)});a.on("error",()=>b.destroy());b.on("error",()=>a.destroy())}).listen(19192,"127.0.0.1");
 if(process.argv[2]=="idle"){let n=0;for(let i=0;i<300;i++)net.connect(19191,"11.11.11."+(1+i%200)).on("connect",function(){this.write("GET / HTTP/1.1\r\nHost: x\r\n\r\n")}).on("data",()=>{if(++n==300)console.log("300 open")}).on("error",e=>console.log(e.message));setTimeout(()=>process.exit(),+process.argv[3]*1000)}
 J
@@ -56,6 +56,12 @@ for pid in "${pids[@]}"; do wait "$pid" || { tail -20 "$dir/log"; exit 1; }; don
 echo "cpu off" >&9
 echo "1.6 GB in $(node -p "((Date.now()-$start)/1000).toFixed(1)") s, $(node -p "($(seconds)-$before).toFixed(1)") s of CPU"
 size "after the downloads"; peak downloads
+before=$(seconds); start=$(node -p 'Date.now()')
+pids=(); for i in 1 2 3 4; do curl -fsS -m 60 -o /dev/null -T "$dir/big" http://11.11.11.$i:19191/up & pids+=($!); done
+sleep .7; size "4 uploads"
+for pid in "${pids[@]}"; do wait "$pid" || { tail -20 "$dir/log"; exit 1; }; done
+echo "0.8 GB up in $(node -p "((Date.now()-$start)/1000).toFixed(1)") s, $(node -p "($(seconds)-$before).toFixed(1)") s of CPU"
+size "after the uploads"; peak uploads
 if [ $name = concord ]; then
   node -e 'console.log(JSON.stringify({payload:require("fs").readFileSync(process.argv[1],"utf8")}))' "$dir/config.json" > "$dir/put"
   curl -fsS -X PUT -H 'Authorization: Bearer test' -H 'Content-Type: application/json' --data-binary @"$dir/put" 'http://127.0.0.1:19190/configs?force=true'

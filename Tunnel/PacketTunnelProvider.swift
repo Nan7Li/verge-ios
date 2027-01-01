@@ -50,8 +50,11 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     /// Puts the lists that came with the app where the core looks for them, again after every app update.
     private func prepare(_ home: URL) throws {
         let files = FileManager.default
-        // The system may start the VPN before the phone was unlocked for the first time only if nothing here is locked.
+        // Readable while the phone is locked, so the VPN can come back by itself.
         try files.createDirectory(at: home, withIntermediateDirectories: true, attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication])
+        // The saved configuration holds node passwords.
+        var values = URLResourceValues(); values.isExcludedFromBackup = true
+        var folder = home; try? folder.setResourceValues(values)
         for name in ["geoip.metadb", "geosite.dat"] {
             guard let source = Bundle.main.url(forResource: name, withExtension: nil) else { continue }
             let target = home.appending(path: name)

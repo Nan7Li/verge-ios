@@ -28,6 +28,8 @@ jobs:
           cache-dependency-path: tools/core.sh
       - name: Tests, with the app's own core
         run: bash tools/live-test.sh
+      - name: Memory use
+        run: bash tools/memory-test.sh
   ipa:
     runs-on: macos-26
     timeout-minutes: 20

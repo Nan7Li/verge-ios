@@ -24,6 +24,10 @@ if [ "$1" = ios ]; then
   wait $build; wait
   for file in geoip.metadb geosite.dat; do [ -s "$root/build/core/$file" ]; done
 else
-  go build "${flags[@]}" -o "$root/build/core/verge-core" ./verge
+  go build "${flags[@]}" -o "$root/build/core/verge-core" ./verge & build=$!
+  for file in geoip.metadb geosite.dat; do
+    curl -fsSL --retry 3 -o "$root/build/core/$file" "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/$file" &
+  done
+  wait $build; wait
 fi
 ls -l "$root/build/core"

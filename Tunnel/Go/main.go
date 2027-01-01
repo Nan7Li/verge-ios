@@ -122,11 +122,10 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 	lock.Lock()
 	defer lock.Unlock()
 	constant.SetHomeDir(home)
-	route.SetEmbedMode(true)
+	// The extension is killed near 50 MB, Swift and the system included.
+	debug.SetMemoryLimit(34 << 20)
+	debug.SetGCPercent(40)
 	if fd > 0 {
-		// The extension is killed near 50 MB, Swift and the system included.
-		debug.SetMemoryLimit(34 << 20)
-		debug.SetGCPercent(40)
 		tun = LC.Tun{
 			Enable: true, FileDescriptor: fd, Stack: constant.TunGvisor, MTU: 4064,
 			DNSHijack:    []string{"0.0.0.0:53"},

@@ -23,6 +23,17 @@ struct CoreSettings: Codable, Equatable, Sendable {
         var exitNode = ""
         var subnets: [String] = []
     }
+    /// Single switches that the engine adds to the configuration.
+    struct Extra: Codable, Equatable, Sendable {
+        var closeOnSwitch = false
+        /// Reads the host name from connections that only have an address.
+        var sniff = false
+        var blockQUIC = false
+        /// These get their real addresses in fake-IP mode.
+        var realIP: [String] = []
+        /// "name address" or "name other-name".
+        var hosts: [String] = []
+    }
     var mode = RunMode.rule
     /// Nil follows the subscription.
     var ipv6: Bool?
@@ -36,6 +47,8 @@ struct CoreSettings: Codable, Equatable, Sendable {
     var tailscale: Tailscale?
     var tailscaleOn: Bool?
     var mitm: Mitm?
+    var routes: Routes?
+    var extra: Extra?
 
     var usedDNS: DNS? { dnsOn == true ? dns.flatMap { $0.servers.isEmpty ? nil : $0 } : nil }
     var usedTailscale: Tailscale? { tailscaleOn == true ? tailscale ?? .init() : nil }

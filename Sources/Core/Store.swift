@@ -226,9 +226,17 @@ final class Store {
     }
 
     @discardableResult
+    @ObservationIgnored var closesOnSwitch = false
+
     func select(_ node: String, in group: String) async -> Bool {
         await attempt {
             try await api.select(node, in: group)
+            if closesOnSwitch {
+                for try await now in api.connections(every: 1) {
+                    for connection in now.connections ?? [] where connection.chains.contains(group) { try? await api.close(connection: connection.id) }
+                    break
+                }
+            }
             snapshot = try await api.proxies()
         }
     }

@@ -96,3 +96,12 @@ test('what the app adds: rule sets, DNS and Tailscale', () => {
   assert.deepEqual(r.config.mitm.hostname, ['-bank.test', '*']); assert.deepEqual(r.config.mitm.modules.map(m => m.name), ['M', 'M 2'])
   assert.match(r.warnings.join(), /Gone/)
 })
+
+test('single switches: names with real addresses, hosts, sniffing and QUIC', () => {
+  const extra = { closeOnSwitch: false, sniff: true, blockQUIC: true, realIP: ['+.game.test'], hosts: ['nas.test 192.168.1.2', 'two.test = 1.1.1.1, 1.0.0.1'] }
+  const { config } = run([], { extra })
+  assert.equal(config.rules[0], 'AND,((NETWORK,UDP),(DST-PORT,443)),REJECT'); assert.equal(config.sniffer.enable, true)
+  assert.equal(config.dns['fake-ip-filter'][0], '+.game.test')
+  assert.equal(config.hosts['nas.test'], '192.168.1.2'); assert.deepEqual(config.hosts['two.test'], ['1.1.1.1', '1.0.0.1'])
+  assert.throws(() => run([], { extra: { ...extra, hosts: ['alone.test'] } }), /alone/)
+})

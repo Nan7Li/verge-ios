@@ -42,6 +42,7 @@ targets:
     sources:
       - path: Tunnel
         excludes: ["*.entitlements"]
+      - path: Sources/Core/Routes.swift
       - path: build/core/geoip.metadb
         buildPhase: resources
       - path: build/core/geosite.dat

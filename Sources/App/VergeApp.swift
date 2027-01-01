@@ -85,6 +85,7 @@ final class Session {
     func setTestURL() {
         let url = UserDefaults.standard.string(forKey: "testURL") ?? ""
         store.testURL = url.isEmpty ? Self.defaultTestURL : url
+        store.closesOnSwitch = settings.extra?.closeOnSwitch ?? false
     }
 
     // MARK: VPN
@@ -99,7 +100,7 @@ final class Session {
         do {
             // A mistake in the profile shows up before anything is started.
             let (payload, date) = try await compile()
-            try await vpn.start()
+            try await vpn.start(settings.routes ?? .init())
             do {
                 try await waitForCore()
                 try await store.load(payload)
@@ -161,6 +162,7 @@ final class Session {
 
     private func keep(_ next: CoreSettings) {
         settings = next
+        store.closesOnSwitch = next.extra?.closeOnSwitch ?? false
         UserDefaults.standard.set(try? JSONEncoder().encode(next), forKey: "settings")
     }
 
@@ -206,7 +208,7 @@ final class Session {
         guard on != vpn.isOn else { return }
         guard on else { return vpn.stop() }
         // The profiles cannot be read while the phone is locked, but the core has its own copy.
-        guard UIApplication.shared.isProtectedDataAvailable else { return try await vpn.start(saved: true) }
+        guard UIApplication.shared.isProtectedDataAvailable else { return try await vpn.start(settings.routes ?? .init(), saved: true) }
         guard library.selected != nil else { throw EngineError(message: L("還沒有選擇配置")) }
         store.problem = nil
         await connect()

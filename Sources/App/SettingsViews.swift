@@ -197,7 +197,13 @@ struct NetworkView: View {
     @State private var draft = CoreSettings()
     @State private var servers = ""
     @State private var port = ""
+    @State private var realIP = ""
+    @State private var hosts = ""
     @State private var busy = false
+
+    private func extra(_ key: WritableKeyPath<CoreSettings.Extra, Bool>) -> Binding<Bool> {
+        Binding { draft.extra?[keyPath: key] ?? false } set: { on in var extra = draft.extra ?? .init(); extra[keyPath: key] = on; draft.extra = extra }
+    }
 
     var body: some View {
         Form {
@@ -208,6 +214,15 @@ struct NetworkView: View {
                     Toggle(L("返回真實 IP"), isOn: Binding { draft.dns?.realIP ?? false } set: { draft.dns = .init(servers: draft.dns?.servers ?? [], realIP: $0) })
                 }
             } header: { Text("DNS") } footer: { Text(L("取代訂閱裡的 DNS 伺服器。一行一個，例如 https://dns.alidns.com/dns-query 或 tls://1.1.1.1。預設用虛擬 IP，按域名分流更準。")) }
+            Section {
+                TextEditor(text: $realIP).code().frame(minHeight: 70).accessibilityLabel(L("真實 IP 的域名"))
+            } header: { Text(L("真實 IP 的域名")) } footer: { Text(L("虛擬 IP 模式下，這些域名仍然返回真實地址，適合遊戲和區域網裝置。一行一個，+.example.com 包含子域名。")) }
+            Section {
+                TextEditor(text: $hosts).code().frame(minHeight: 70).accessibilityLabel(L("域名映射"))
+            } header: { Text(L("域名映射")) } footer: { Text(L("把域名指到固定的地址或另一個域名。一行一個，例如 nas.home 192.168.1.2。")) }
+            Section { Toggle(L("識別連線的域名（SNI）"), isOn: extra(\.sniff)) } footer: { Text(L("只有 IP 的連線，也能按域名規則分流。")) }
+            Section { Toggle(L("阻擋 QUIC"), isOn: extra(\.blockQUIC)) } footer: { Text(L("App 會改用 TCP。節點的 UDP 不穩定時可以開啟。")) }
+            Section { Toggle(L("切換節點時關閉連線"), isOn: extra(\.closeOnSwitch)) } footer: { Text(L("經過這個代理組的舊連線會立即改用新節點。")) }
             Section {
                 Picker("IPv6", selection: $draft.ipv6) { Text(L("跟隨訂閱")).tag(Bool?.none); Text(L("開啟")).tag(Bool?.some(true)); Text(L("關閉")).tag(Bool?.some(false)) }
                 LabeledContent(L("區域網端口")) { TextField("7890", text: $port).keyboardType(.numberPad).multilineTextAlignment(.trailing) }
@@ -229,6 +244,8 @@ struct NetworkView: View {
         draft = session.settings
         servers = (draft.dns?.servers ?? ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"]).joined(separator: "\n")
         port = draft.port.map(String.init) ?? ""
+        realIP = (draft.extra?.realIP ?? []).joined(separator: "\n")
+        hosts = (draft.extra?.hosts ?? []).joined(separator: "\n")
     }
     /// Nil while something in the form cannot be used.
     private var next: CoreSettings? {
@@ -239,11 +256,46 @@ struct NetworkView: View {
             next.dns = .init(servers: list, realIP: draft.dns?.realIP ?? false)
         }
         if port.isEmpty { next.port = nil } else { guard let number = Int(port), (1024...65535).contains(number) else { return nil }; next.port = number }
+        let names = words(realIP), lines = hosts.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        if next.extra != nil || !names.isEmpty || !lines.isEmpty { var extra = next.extra ?? .init(); (extra.realIP, extra.hosts) = (names, lines); next.extra = extra }
         // These two may have changed on the overview meanwhile.
         (next.mode, next.allowLan) = (session.settings.mode, session.settings.allowLan)
         return next
     }
     private func save() async { guard let next else { return }; busy = true; _ = await session.setSettings(next); busy = false }
+}
+
+// MARK: Routes
+
+struct RoutesView: View {
+    @Environment(Session.self) private var session
+    @State private var draft = Routes()
+    @State private var bypass = ""
+    @State private var busy = false
+
+    private var wrong: String? { words(bypass).first { Routes.Range($0) == nil } }
+    private var next: Routes { var next = draft; next.bypass = words(bypass); return next }
+
+    var body: some View {
+        Form {
+            Section { Toggle(L("接管系統服務的流量"), isOn: $draft.system) } footer: { Text(L("系統有些服務會自己繞過 VPN，開啟後也會經過 Verge。來電、推送和區域網不受影響。這是 iOS 的嚴格模式：VPN 出問題時手機會沒有網絡。如果開啟後 Verge 一直連不上內核，請關閉它。")) }
+            Section { Toggle(L("不作為默認路由"), isOn: $draft.split) } footer: { Text(L("用兩段較小的路由代替默認路由，流量仍然全部經過 Verge。有些 App 用默認路由判斷有沒有開 VPN。")) }
+            Section { Toggle(L("隱藏 VPN 圖標"), isOn: $draft.hideIcon) } footer: { Text(L("狀態欄不再顯示 VPN 圖標。這是系統的特性，不保證每個 iOS 版本都有效。")) }
+            Section {
+                TextEditor(text: $bypass).code().frame(minHeight: 90).accessibilityLabel(L("繞過路由"))
+            } header: { Text(L("繞過路由")) } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if let wrong { Text(L("這個地址範圍不對：\(wrong)")).foregroundStyle(Theme.danger) }
+                    Text(L("這些地址不進入 VPN，也不會出現在連線裡。一行一個，例如 10.0.0.0/8。"))
+                    Text(L("更改在下次連接 VPN 時生效。"))
+                }
+            }
+        }
+        .settings(L("VPN 路由"))
+        .toolbar { ToolbarItem(placement: .confirmationAction) { if busy { ProgressView() } else { Button(L("儲存")) { Task { await save() } }.disabled(wrong != nil || next == (session.settings.routes ?? .init())) } } }
+        .onAppear { draft = session.settings.routes ?? .init(); bypass = draft.bypass.joined(separator: "\n") }
+    }
+    private func save() async { busy = true; var settings = session.settings; settings.routes = next; _ = await session.setSettings(settings); busy = false }
 }
 
 // MARK: Tailscale

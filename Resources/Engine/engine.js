@@ -283,6 +283,20 @@ var engine = (() => {
     root.mesh = { tailscale: { enable: true, hostname: t.hostname || 'verge-iphone', 'state-dir': 'verge-tailscale', 'accept-routes': t.subnets.length > 0, ...(t.exitNode ? { 'exit-node': t.exitNode } : {}) } }
     prependRules(root, t.subnets.map(subnet => `${subnet.includes(':') ? 'IP-CIDR6' : 'IP-CIDR'},${subnet},TAILSCALE,no-resolve`))
   }
+  function addExtra(root, x, warnings) {
+    if (x.sniff) root.sniffer = { ...(isMap(root.sniffer) ? root.sniffer : {}), enable: true, sniff: { HTTP: { ports: [80, '8080-8880'] }, TLS: { ports: [443, 8443] }, QUIC: { ports: [443, 8443] } } }
+    if (x.blockQUIC) prependRules(root, ['AND,((NETWORK,UDP),(DST-PORT,443)),REJECT'])
+    if (x.realIP.length) {
+      const dns = isMap(root.dns) ? root.dns : {}
+      if (dns['fake-ip-filter-mode'] && dns['fake-ip-filter-mode'] !== 'blacklist') warnings.push('the list of names with real addresses does not work with the fake-ip-filter-mode of this configuration')
+      else root.dns = { ...dns, 'fake-ip-filter': [...x.realIP, ...list(dns, 'fake-ip-filter')] }
+    }
+    for (const line of x.hosts) {
+      const [name, ...values] = line.trim().split(/[\s,=]+/).filter(Boolean)
+      if (!name || !values.length) fail(`'${line}' needs a name and an address`)
+      root.hosts = { ...(isMap(root.hosts) ? root.hosts : {}), [name]: values.length > 1 ? values : values[0] }
+    }
+  }
   function addMitm(root, m) {
     const modules = (m.modules || []).filter(x => x.on), names = new Set()
     const last = [...list(root, 'rules')].reverse().find(r => /^MATCH,/i.test(r)), target = last && last.split(',')[1].trim()
@@ -296,7 +310,7 @@ var engine = (() => {
     }
   }
 
-  /** input: { source, name, id, pipelines: [text], scripts: [text], pins: [rule], sets, dns, tailscale, mitm, keep: {key: value} } */
+  /** input: { source, name, id, pipelines: [text], scripts: [text], pins: [rule], sets, dns, tailscale, mitm, extra, keep: {key: value} } */
   function compile(input) {
     const log = [], warnings = [], context = { name: input.name, id: input.id }
     let root = loadConfig(input.source)
@@ -306,6 +320,7 @@ var engine = (() => {
     addSets(root, input.sets || [], warnings)
     if (input.dns) addDNS(root, input.dns)
     if (input.tailscale) addTailscale(root, input.tailscale)
+    if (input.extra) addExtra(root, input.extra, warnings)
     prependRules(root, ruleList(input.pins || [], 'pins'))
     // How the core can be reached is not up to a subscription: it keeps what it has now.
     if (input.mitm && input.mitm.on) addMitm(root, input.mitm)

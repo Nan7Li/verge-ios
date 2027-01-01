@@ -49,14 +49,19 @@ final class VPN {
     }
 
     /// The first call makes the system ask whether the app may add a VPN.
-    private func prepare() async throws -> NETunnelProviderManager {
+    private func prepare(_ routes: Routes) async throws -> NETunnelProviderManager {
         await refresh()
         guard let id = Self.extensionID else { throw Failure.noExtension }
         let manager = manager ?? NETunnelProviderManager()
         let settings = NETunnelProviderProtocol()
         settings.providerBundleIdentifier = id
         settings.serverAddress = "Verge"
-        settings.providerConfiguration = ["port": server.port, "secret": server.secret]
+        settings.providerConfiguration = ["port": server.port, "secret": server.secret, "routes": try JSONEncoder().encode(routes)]
+        settings.includeAllNetworks = routes.system
+        settings.excludeLocalNetworks = true
+        // Push messages and calls keep the way that Apple gives them.
+        settings.excludeAPNs = true
+        settings.excludeCellularServices = true
         manager.protocolConfiguration = settings
         manager.localizedDescription = "Verge"
         manager.isEnabled = true
@@ -70,8 +75,8 @@ final class VPN {
     }
 
     /// Returns when the tunnel runs. The core lets nothing through until it gets its configuration.
-    func start(saved: Bool = false) async throws {
-        let manager = try await prepare()
+    func start(_ routes: Routes, saved: Bool = false) async throws {
+        let manager = try await prepare(routes)
         do { try manager.connection.startVPNTunnel(options: saved ? nil : ["app": NSNumber(value: true)]) } catch { throw Failure.refused(error.localizedDescription) }
         read()
         for _ in 0..<150 {

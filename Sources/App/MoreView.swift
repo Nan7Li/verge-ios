@@ -1,14 +1,14 @@
 import SwiftUI
 
 enum MorePage: String, Hashable, CaseIterable {
-    case connections, rules, logs, dns, capture, decrypt, modules, test, probe, diagnostics, sets, automation, network, tailscale, lists, backup
+    case connections, rules, logs, dns, capture, decrypt, modules, test, probe, diagnostics, sets, automation, network, routes, tailscale, lists, backup
 
     var title: String {
         switch self {
         case .connections: L("連線"); case .rules: L("規則"); case .logs: L("日誌"); case .dns: L("DNS 記錄")
         case .capture: L("抓包"); case .decrypt: L("HTTPS 解密"); case .modules: L("模組")
         case .test: L("網絡測試"); case .probe: L("分流探測"); case .diagnostics: L("網絡診斷")
-        case .sets: L("規則集"); case .automation: L("自動切換"); case .network: L("網絡設定"); case .tailscale: "Tailscale"
+        case .sets: L("規則集"); case .automation: L("自動切換"); case .network: L("網絡設定"); case .routes: L("VPN 路由"); case .tailscale: "Tailscale"
         case .lists: L("地理資料庫"); case .backup: L("備份與還原")
         }
     }
@@ -17,7 +17,7 @@ enum MorePage: String, Hashable, CaseIterable {
         case .connections: "point.3.connected.trianglepath.dotted"; case .rules: "book"; case .logs: "terminal"; case .dns: "text.magnifyingglass"
         case .capture: "dot.radiowaves.left.and.right"; case .decrypt: "lock.open"; case .modules: "puzzlepiece.extension"
         case .test: "bolt"; case .probe: "arrow.triangle.branch"; case .diagnostics: "stethoscope"
-        case .sets: "books.vertical"; case .automation: "arrow.triangle.2.circlepath"; case .network: "network"; case .tailscale: "circle.grid.3x3"
+        case .sets: "books.vertical"; case .automation: "arrow.triangle.2.circlepath"; case .network: "network"; case .routes: "arrow.triangle.branch"; case .tailscale: "circle.grid.3x3"
         case .lists: "map"; case .backup: "externaldrive"
         }
     }
@@ -28,7 +28,7 @@ enum MorePage: String, Hashable, CaseIterable {
         case .connections: ConnectionsView(); case .rules: RulesView(); case .logs: LogsView(); case .dns: DNSLogView()
         case .capture: CaptureView(); case .decrypt: DecryptView(); case .modules: ModulesView()
         case .test: TestView(); case .probe: ProbeView(); case .diagnostics: DiagnosticsView()
-        case .sets: RuleSetsView(); case .automation: AutomationView(); case .network: NetworkView(); case .tailscale: TailscaleView()
+        case .sets: RuleSetsView(); case .automation: AutomationView(); case .network: NetworkView(); case .routes: RoutesView(); case .tailscale: TailscaleView()
         case .lists: ListsView(); case .backup: BackupView()
         }
     }
@@ -52,7 +52,7 @@ struct MoreView: View {
                 }
                 Section(L("抓包與改寫")) { links([.decrypt, .modules, .capture]) }
                 Section(L("工具")) { links([.test, .probe, .diagnostics]) }
-                Section(L("設定")) { links([.sets, .automation, .network, .tailscale, .lists, .backup]) }
+                Section(L("設定")) { links([.sets, .automation, .network, .routes, .tailscale, .lists, .backup]) }
                 Section {
                     Picker(L("外觀"), selection: $look) { ForEach(Look.allCases, id: \.self) { Text($0.title) } }
                     accents

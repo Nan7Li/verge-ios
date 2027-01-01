@@ -15,7 +15,7 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         guard let port = values?["port"] as? Int, let secret = values?["secret"] as? String else { throw Failure(message: "no configuration") }
         // Once the tunnel is up, the system's resolver is the tunnel's own.
         let dns = Self.resolvers()
-        try await setTunnelNetworkSettings(Self.settings)
+        try await setTunnelNetworkSettings(Self.settings((values?["routes"] as? Data).flatMap { try? JSONDecoder().decode(Routes.self, from: $0) } ?? Routes()))
 
         let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "core")
         try prepare(home)
@@ -40,14 +40,19 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
 
     override func sleep() async { await host?.sleep() }
 
-    private static var settings: NEPacketTunnelNetworkSettings {
+    private static func settings(_ routes: Routes) -> NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
         // The same addresses as in CoreHost.
         settings.ipv4Settings = NEIPv4Settings(addresses: ["172.19.0.1"], subnetMasks: ["255.255.255.252"])
-        settings.ipv4Settings?.includedRoutes = [.default()]
+        func v4(_ range: Routes.Range) -> NEIPv4Route { NEIPv4Route(destinationAddress: range.address, subnetMask: range.mask) }
+        func v6(_ range: Routes.Range) -> NEIPv6Route { NEIPv6Route(destinationAddress: range.address, networkPrefixLength: NSNumber(value: range.prefix)) }
+        let around = (routes.bypass + (routes.hideIcon ? ["0.0.0.0/31", "::/127"] : [])).compactMap(Routes.Range.init)
+        settings.ipv4Settings?.includedRoutes = routes.split ? ["0.0.0.0/1", "128.0.0.0/1"].compactMap(Routes.Range.init).map(v4) : [.default()]
+        settings.ipv4Settings?.excludedRoutes = around.filter { !$0.isV6 }.map(v4)
         // IPv6 always goes into the tunnel, or it would go around the proxy.
         settings.ipv6Settings = NEIPv6Settings(addresses: ["fdfe:dcba:9876::1"], networkPrefixLengths: [126])
-        settings.ipv6Settings?.includedRoutes = [.default()]
+        settings.ipv6Settings?.includedRoutes = routes.split ? ["::/1", "8000::/1"].compactMap(Routes.Range.init).map(v6) : [.default()]
+        settings.ipv6Settings?.excludedRoutes = around.filter(\.isV6).map(v6)
         settings.dnsSettings = NEDNSSettings(servers: ["172.19.0.2"])
         settings.dnsSettings?.matchDomains = [""]
         settings.mtu = 4064

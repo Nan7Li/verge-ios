@@ -24,6 +24,8 @@ func (c *bufferedConn) plain() bool {
 }
 
 func (p *Proxy) servePlain(r *http.Request, client net.Conn, target string) {
+	host, _, _ := net.SplitHostPort(target)
+	byAddress := net.ParseIP(host) != nil // the client looked the name up itself
 	handler := http.HandlerFunc(func(w http.ResponseWriter, inner *http.Request) {
 		if !p.enter() {
 			http.Error(w, "proxy shutting down", http.StatusServiceUnavailable)
@@ -34,7 +36,7 @@ func (p *Proxy) servePlain(r *http.Request, client net.Conn, target string) {
 		if _, _, err := net.SplitHostPort(supplied); err != nil {
 			supplied = net.JoinHostPort(hostOnly(supplied), "80")
 		}
-		if !strings.EqualFold(supplied, target) || inner.Method == http.MethodConnect || inner.URL.IsAbs() {
+		if !byAddress && !strings.EqualFold(supplied, target) || inner.Method == http.MethodConnect || inner.URL.IsAbs() {
 			http.Error(w, "request does not match CONNECT authority", http.StatusMisdirectedRequest)
 			return
 		}

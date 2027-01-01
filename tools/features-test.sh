@@ -14,7 +14,7 @@ mkfifo "$dir/in"
 build/core/verge-core "$dir" 19390 test > "$dir/log" 2>&1 < "$dir/in" & pid=$!
 exec 3> "$dir/in"
 trap 'code=$?; [ $code = 0 ] || tail -40 "$dir/log"; kill $pid; rm -rf "$dir"' EXIT
-api() { curl -fsS -m 30 -H "$key" "$core$1" "${@:2}"; }
+api() { curl --fail-with-body -sS -m 30 -H "$key" "$core$1" "${@:2}"; }
 now() { api /proxies/Main | node -pe 'JSON.parse(require("fs").readFileSync(0)).now'; }
 size() { if command -v footprint >/dev/null; then echo "$1: $(footprint -p $pid | grep -oE "Footprint: [0-9.]+ [KMG]B" | head -1)"; fi; }
 for _ in $(seq 30); do curl -fs -H "$key" $core/version >/dev/null && break; sleep 1; done
@@ -37,7 +37,7 @@ for list in geoip.metadb geosite.dat; do if api /verge/lists/$list -X PUT --data
 size "after new lists"
 api /version >/dev/null; echo "lists ok"
 api "/verge/fetch?via=DIRECT&url=https%3A%2F%2Fwww.cloudflare.com%2Fcdn-cgi%2Ftrace" | grep -q colo= ; echo "fetch ok"
-api /verge/tailscale > "$dir/ts"; cat "$dir/ts"; size "with Tailscale"
+api /verge/tailscale || { grep -i tailscale "$dir/log" | tail; exit 1; }; size "with Tailscale"
 for _ in $(seq 15); do api /verge/tailscale | grep -q login.tailscale.com && break; sleep 1; done
 api /verge/tailscale | grep -q login.tailscale.com; echo "Tailscale ok"
 size "after Tailscale asked for a login"

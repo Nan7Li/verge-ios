@@ -67,6 +67,47 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(groups, [["HK"]])
     }
 
+    func testFeatures() async throws {
+        try await api.setAutomation(Automation(scenes: [.init(network: .cellular, mode: "direct")]))
+        let automation = try await api.automation()
+        XCTAssertTrue(automation.events.isEmpty)
+        let page = try await api.fetch(site, via: "DIRECT")
+        XCTAssertEqual(page.status, 200); XCTAssertEqual(page.body, "ok\n")
+        do { _ = try await api.fetch(site, via: "nobody"); XCTFail("no error") } catch ControllerError.refused(let status, _) { XCTAssertEqual(status, 400) }
+    }
+
+    func testCapture() async throws {
+        try await api.startCapture(CaptureOptions(hosts: ["*.captured.test"]))
+        let status = try await api.capture()
+        XCTAssertTrue(status.running); XCTAssertEqual(status.hosts, ["*.captured.test"])
+        let (certificate, _) = try await URLSession.shared.data(from: URL(string: status.certificate!)!)
+        XCTAssertTrue(String(decoding: certificate, as: UTF8.self).contains("BEGIN CERTIFICATE"))
+        let client = CaptureClient(api: status.api!, token: status.token!)
+        var rules = try await client.rules()
+        rules.groups = [.init(name: "g", source: "127.0.0.1:19091 resHeaders://(x-test: 1)")]
+        try await client.set(rules)
+        let saved = try await client.rules()
+        XCTAssertEqual(saved, rules)
+        let id = try await client.send(Draft(method: "GET", url: site, headers: ["X-A": ["b"]]))
+        let flow = try await client.flows().first { $0.id == id }
+        XCTAssertEqual(flow?.status, 200); XCTAssertEqual(flow?.url, site); XCTAssertEqual(flow?.hits?.count, 1)
+        let detail = try await client.detail(id)
+        XCTAssertEqual(detail.requestHeaders?["X-A"], ["b"]); XCTAssertEqual(detail.responseHeaders?["X-Test"], ["1"])
+        let body = try await client.body(id, "response")
+        XCTAssertEqual(body.data, "ok\n")
+        let curl = try await client.curl(id)
+        XCTAssertTrue(curl.contains("curl"))
+        let pending = try await client.pending()
+        XCTAssertTrue(pending.isEmpty)
+        try await client.clear()
+        let left = try await client.flows()
+        XCTAssertTrue(left.isEmpty)
+        try await api.stopCapture()
+        let end = try await api.capture()
+        XCTAssertFalse(end.running)
+        do { try await api.startCapture(CaptureOptions(hosts: ["a b"])); XCTFail("no error") } catch ControllerError.refused(let status, _) { XCTAssertEqual(status, 400) }
+    }
+
     func testDelay() async throws {
         let direct = try await api.delay(of: "DIRECT", provider: nil, url: site, timeout: 3000)
         guard case .measured = direct else { return XCTFail("\(direct)") }

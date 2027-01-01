@@ -105,7 +105,7 @@
 "所有連線都不經過代理節點。" = "No connection goes through a proxy node.";
 "切換至規則模式" = "Switch to Rule mode";
 "沒有代理組" = "No proxy groups";
-"內核未連線" = "Core disconnected";
+"連接後才能看到節點" = "Connect to see the nodes";
 "搜尋節點或協議" = "Search nodes or protocols";
 "隱藏不可用" = "Hide unavailable";
 "排序和篩選" = "Sort and filter";

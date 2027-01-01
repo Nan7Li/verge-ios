@@ -87,13 +87,18 @@ func routes(r chi.Router) {
 		render.JSON(w, r, render.M{"loaded": loaded})
 	})
 	// Checks the configuration, runs it, and keeps it for starts without the app.
+	// With ?run=false it is only kept, for a change that the core already has.
 	r.Put("/verge/config", func(w http.ResponseWriter, r *http.Request) {
 		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<20))
 		if err == nil {
 			lock.Lock()
 			defer lock.Unlock()
-			if err = apply(data); err == nil {
-				loaded = true
+			if r.URL.Query().Get("run") != "false" {
+				if err = apply(data); err == nil {
+					loaded = true
+				}
+			}
+			if err == nil {
 				err = write(saved(), data)
 			}
 		}

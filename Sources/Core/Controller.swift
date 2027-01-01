@@ -31,6 +31,8 @@ protocol Controlling: Sendable {
     func isLoaded() async throws -> Bool
     /// Replaces the running configuration. The core checks it first and keeps the old one when it is wrong.
     func load(_ payload: String) async throws
+    /// Only keeps it for starts without the app.
+    func save(_ payload: String) async throws
     func resolve(_ name: String) async throws -> [String]
     func traffic() -> AsyncThrowingStream<Traffic, Error>
     func memory() -> AsyncThrowingStream<Memory, Error>
@@ -163,6 +165,7 @@ struct Controller: Controlling {
         struct Reply: Decodable { var loaded: Bool }
         return try await get("/verge/config", as: Reply.self).loaded
     }
+    func save(_ payload: String) async throws { try await run("/verge/config?run=false", method: "PUT", body: Data(payload.utf8)) }
     /// Loading can download node lists and rule sets first.
     func load(_ payload: String) async throws { try await run("/verge/config", method: "PUT", body: Data(payload.utf8), timeout: 120) }
 

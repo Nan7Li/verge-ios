@@ -105,7 +105,7 @@
 所有連線都不經過代理節點。	所有连接都不经过代理节点。	No connection goes through a proxy node.
 切換至規則模式	切换至规则模式	Switch to Rule mode
 沒有代理組	没有代理组	No proxy groups
-內核未連線	内核未连接	Core disconnected
+連接後才能看到節點	连接后才能看到节点	Connect to see the nodes
 搜尋節點或協議	搜索节点或协议	Search nodes or protocols
 隱藏不可用	隐藏不可用	Hide unavailable
 排序和篩選	排序和筛选	Sort and filter

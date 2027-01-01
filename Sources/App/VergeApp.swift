@@ -91,12 +91,24 @@ final class Session {
             // A mistake in the profile shows up before anything is started.
             let (payload, date) = try await compile()
             try await vpn.start()
-            do { try await store.load(payload) } catch {
+            do {
+                try await waitForCore()
+                try await store.load(payload)
+            } catch {
                 vpn.stop()
                 throw error
             }
             library.setApplied(at: date)
         } catch { store.problem = error.localizedDescription }
+    }
+
+    /// The core opens its port a moment after the tunnel is up.
+    private func waitForCore() async throws {
+        for _ in 0..<20 {
+            if (try? await store.api.isLoaded()) != nil { return }
+            try await Task.sleep(for: .milliseconds(250))
+        }
+        _ = try await store.api.isLoaded()
     }
 
     private func compile() async throws -> (String, Date) {
@@ -132,8 +144,8 @@ final class Session {
         if isDemo { return }
         settings = next
         UserDefaults.standard.set(try? JSONEncoder().encode(next), forKey: "settings")
-        // The saved copy of the extension still has the old value.
-        if vpn.isOn { await apply() }
+        // The copy for starts without the app still has the old value.
+        if vpn.isOn, !library.needsApply, let (payload, _) = try? await compile() { try? await store.api.save(payload) }
     }
 
     func setOnDemand(_ on: Bool) async { do { try await vpn.setOnDemand(on) } catch { store.problem = error.localizedDescription } }

@@ -7,6 +7,7 @@ struct ProxiesView: View {
     }
 
     @Environment(Store.self) private var store
+    @Environment(Session.self) private var session
     @State private var chosen: String?
     @State private var search = ""
     @State private var changed = 0
@@ -26,10 +27,10 @@ struct ProxiesView: View {
                         ContentUnavailableView {
                             Label(L("直連模式"), systemImage: "arrow.right")
                         } description: { Text(L("所有連線都不經過代理節點。")) } actions: {
-                            Button(L("切換至規則模式")) { Task { await store.apply(.mode(.rule)) } }
+                            Button(L("切換至規則模式")) { Task { await session.set(.mode(.rule)) } }
                         }
                     } else {
-                        ContentUnavailableView(store.isOnline ? L("沒有代理組") : L("內核未連線"), systemImage: "globe")
+                        ContentUnavailableView(store.isOnline ? L("沒有代理組") : L("連接後才能看到節點"), systemImage: "globe")
                     }
                 }
             }

@@ -53,11 +53,11 @@ struct Engine: Sendable {
 
     func read(_ text: String) async throws -> Imported { try await call("importText", ["text": text]) }
 
+    private struct Failure: Decodable { var error: String }
     private func call<T: Decodable & Sendable>(_ name: String, _ value: [String: Any]) async throws -> T {
         let input = String(decoding: try JSONSerialization.data(withJSONObject: value), as: UTF8.self)
         let output = try await run(name, input)
         let data = Data(output.utf8)
-        struct Failure: Decodable { var error: String }
         if let failure = try? JSONDecoder().decode(Failure.self, from: data) { throw EngineError(message: failure.error) }
         return try JSONDecoder().decode(T.self, from: data)
     }

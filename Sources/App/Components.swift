@@ -144,6 +144,7 @@ struct StatusPill: View {
     let status: Store.Status
     var body: some View {
         let (text, color): (String, Color) = switch status {
+        case .stopped: (L("未連接"), Theme.secondary)
         case .running: (L("運行中"), Theme.success)
         case .connecting: (L("連線中"), Theme.warning)
         case .offline: (L("離線"), Theme.danger)

@@ -1,52 +1,40 @@
 import Foundation
 
-/// A Mihomo controller, such as Verge on a computer or the core on a router.
-struct Server: Codable, Equatable, Identifiable, Sendable {
-    var id = UUID()
-    var name = ""
-    var address = ""
-    /// Saved in the keychain, never in the list.
-    var secret = ""
+/// Where the core inside the VPN extension listens: this phone's loopback only.
+struct Server: Codable, Equatable, Sendable {
+    var port: Int
+    var secret: String
+    var host = "127.0.0.1"
 
-    enum CodingKeys: String, CodingKey { case id, name, address }
-    init(name: String = "", address: String = "", secret: String = "") {
-        self.name = name; self.address = address; self.secret = secret
+    var url: URL? { URL(string: "http://\(host):\(port)") }
+
+    /// Other apps can reach the loopback too, so the port is random and every request needs the secret.
+    static func random() -> Server {
+        Server(port: .random(in: 20_000...59_999), secret: (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined())
+    }
+}
+
+/// What the user set in the app. It wins over what a subscription says.
+struct CoreSettings: Codable, Equatable, Sendable {
+    static let lanPort = 7890
+    var mode = RunMode.rule
+    /// Nil follows the subscription.
+    var ipv6: Bool?
+    var allowLan = false
+
+    /// For the engine's `keep`. A port of zero stays closed; apps on the phone use the tunnel, not a port.
+    var keep: String {
+        var value: [String: Any] = ["mode": mode.rawValue, "allow-lan": allowLan, "bind-address": "*", "mixed-port": allowLan ? Self.lanPort : 0]
+        for key in ["port", "socks-port", "redir-port", "tproxy-port"] { value[key] = 0 }
+        if let ipv6 { value["ipv6"] = ipv6 }
+        return String(decoding: try! JSONSerialization.data(withJSONObject: value), as: UTF8.self)
     }
 
-    var title: String { name.isEmpty ? (url?.host() ?? address) : name }
-
-    /// Accepts "192.168.1.2", "host:9097", "http://…" and the address of a web panel on the controller.
-    var url: URL? {
-        var text = address.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        let typedScheme = text.contains("://")
-        if !typedScheme { text = "http://" + text }
-        guard var parts = URLComponents(string: text), let host = parts.host, !host.isEmpty,
-              parts.scheme == "http" || parts.scheme == "https", parts.user == nil else { return nil }
-        if parts.port == nil, !typedScheme { parts.port = 9090 }
-        parts.query = nil
-        parts.fragment = nil
-        if let panel = parts.path.range(of: "/ui", options: .anchored),
-           parts.path.endIndex == panel.upperBound || parts.path[panel.upperBound] == "/" { parts.path = "" }
-        while parts.path.hasSuffix("/") { parts.path.removeLast() }
-        return parts.url
-    }
-
-    /// Plain HTTP to a public address shows the secret to everyone on the way.
-    var isExposed: Bool {
-        guard let url, url.scheme == "http", let host = url.host() else { return false }
-        return !Self.isPrivate(host)
-    }
-
-    static func isPrivate(_ host: String) -> Bool {
-        let host = host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        if host == "localhost" || host.hasSuffix(".local") || host.hasSuffix(".lan") || host.hasSuffix(".ts.net") { return true }
-        if host.contains(":") { return host == "::1" || host.hasPrefix("fe80:") || host.hasPrefix("fc") || host.hasPrefix("fd") }
-        let parts = host.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
-        guard parts.count == 4, let a = parts[0], let b = parts[1], parts[2] != nil, parts[3] != nil else {
-            return !host.contains(".") // a bare name can only be on the local network
+    mutating func apply(_ change: ConfigChange) {
+        switch change {
+        case .mode(let mode): self.mode = mode
+        case .allowLan(let on): allowLan = on
+        case .ipv6(let on): ipv6 = on
         }
-        return a == 10 || a == 127 || (a == 192 && b == 168) || (a == 172 && (16...31).contains(b))
-            || (a == 169 && b == 254) || (a == 100 && (64...127).contains(b))
     }
 }

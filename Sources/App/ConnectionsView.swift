@@ -51,7 +51,7 @@ struct ConnectionsView: View {
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
             .page(L("連線"))
-            .searchable(text: $search, prompt: L("搜尋域名、IP、進程、規則"))
+            .searchable(text: $search, prompt: L("搜尋域名、IP、規則"))
             .autocorrectionDisabled()
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -134,6 +134,7 @@ private struct ConnectionRow: View {
 private struct ConnectionDetail: View {
     @Environment(Store.self) private var store
     @Environment(\.dismiss) private var dismiss
+    @State private var pinning = false
     let shown: Connection
 
     var body: some View {
@@ -146,7 +147,6 @@ private struct ConnectionDetail: View {
                     line(L("目標"), connection.target)
                     line(L("目標 IP"), connection.metadata.destinationIP)
                     line(L("來源"), connection.source)
-                    line(L("進程"), connection.process)
                     line(L("協議"), [connection.metadata.network?.uppercased(), connection.metadata.type].compactMap { $0 }.joined(separator: " · "))
                 }
                 Section(L("路由")) {
@@ -158,10 +158,12 @@ private struct ConnectionDetail: View {
                     line(L("上傳"), "\(bytes(connection.upload).text) · \(rate(connection.upRate).text)")
                     if let start = connection.startDate { line(L("開始時間"), start.formatted(date: .omitted, time: .standard)) }
                 }
+                if connection.host != "—" { Button(L("固定分流"), systemImage: "pin") { pinning = true } }
                 if live != nil {
                     Button(L("斷開連線"), role: .destructive) { Task { await store.close(connection); dismiss() } }
                 }
             }
+            .sheet(isPresented: $pinning) { PinView(route: PinnedRoute(connection)) }
             .navigationTitle(L("連線詳情")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(L("完成")) { dismiss() } } }
         }

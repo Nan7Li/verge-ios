@@ -2,7 +2,7 @@ import Foundation
 
 struct CoreVersion: Decodable { var version: String }
 
-enum RunMode: String, CaseIterable, Sendable { case rule, global, direct }
+enum RunMode: String, Codable, CaseIterable, Sendable { case rule, global, direct }
 
 struct CoreConfig: Decodable, Equatable, Sendable {
     struct Tun: Decodable, Equatable, Sendable { var enable: Bool }

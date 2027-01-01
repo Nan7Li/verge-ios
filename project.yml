@@ -20,15 +20,50 @@ targets:
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
-        NSLocalNetworkUsageDescription: 用來連接你電腦或路由器上的 Mihomo 控制器。
-        # Controllers speak plain HTTP at an address the user types, which can be anything.
-        # The app warns before it sends a secret over HTTP to a public address.
+        CFBundleURLTypes: [{CFBundleURLName: io.github.nan7li.verge, CFBundleURLSchemes: [clash, verge]}]
+        # The core listens on loopback, and some subscriptions are only offered over plain HTTP.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
+    dependencies:
+      - target: Tunnel
+      - sdk: NetworkExtension.framework
+      - sdk: JavaScriptCore.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.nan7li.verge
+        CODE_SIGN_ENTITLEMENTS: Tunnel/Verge.entitlements
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: YES
+  Tunnel:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Tunnel
+        excludes: [Go, "*.entitlements"]
+      - path: build/core/geoip.metadb
+        buildPhase: resources
+      - path: build/core/geosite.dat
+        buildPhase: resources
+    info:
+      path: Generated/Tunnel.plist
+      properties:
+        CFBundleDisplayName: Verge
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).PacketTunnelProvider
+    dependencies:
+      - sdk: NetworkExtension.framework
+      - sdk: Security.framework
+      - sdk: libresolv.tbd
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.nan7li.verge.tunnel
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_OBJC_BRIDGING_HEADER: Tunnel/Bridge.h
+        CODE_SIGN_ENTITLEMENTS: Tunnel/Verge.entitlements
+        "OTHER_LDFLAGS[sdk=iphoneos*]": ["$(SRCROOT)/build/core/libverge.a", "-framework", "CoreFoundation"]

@@ -5,35 +5,16 @@ struct MoreView: View {
     @Environment(Store.self) private var store
     @AppStorage("look") private var look = Look.system
     @AppStorage("testURL") private var testURL = ""
-    @State private var editing: Server?
-    @State private var removing: Server?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
+                    NavigationLink { RulesView() } label: { Label(L("規則"), systemImage: "book") }
                     NavigationLink { LogsView() } label: { Label(L("日誌"), systemImage: "terminal") }
                     NavigationLink { TestView() } label: { Label(L("網站測試"), systemImage: "bolt") }
-                }
-                Section(L("控制器")) {
-                    ForEach(session.servers) { server in
-                        Button { session.open(server) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(server.title).foregroundStyle(Theme.foreground)
-                                    Text(server.url.map(\.absoluteString) ?? server.address).font(.caption.monospaced()).foregroundStyle(Theme.secondary)
-                                }
-                                Spacer()
-                                if server.id == session.current?.id { Image(systemName: "checkmark").foregroundStyle(Theme.primary) }
-                            }
-                        }
-                        .swipeActions {
-                            Button(L("刪除"), role: .destructive) { removing = server }
-                            Button(L("編輯")) { editing = server }.tint(Theme.primary)
-                        }
-                    }
-                    Button(L("新增控制器"), systemImage: "plus") { editing = Server() }
-                    if session.isDemo { Button(L("離開示範"), systemImage: "rectangle.portrait.and.arrow.right") { session.servers.first.map(session.open) ?? session.leave() } }
+                    NavigationLink { ProbeView() } label: { Label(L("分流探測"), systemImage: "arrow.triangle.branch") }
+                    NavigationLink { DiagnosticsView() } label: { Label(L("網絡診斷"), systemImage: "stethoscope") }
                 }
                 Section {
                     Picker(L("外觀"), selection: $look) { ForEach(Look.allCases, id: \.self) { Text($0.title) } }
@@ -42,9 +23,10 @@ struct MoreView: View {
                             .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
                             .onSubmit {
                                 if !testURL.isEmpty, !testURL.hasPrefix("http://"), !testURL.hasPrefix("https://") { testURL = "https://" + testURL }
-                                store.testURL = testURL.isEmpty ? Session.defaultTestURL : testURL
+                                session.setTestURL()
                             }
                     }
+                    Toggle(L("示範模式"), isOn: Binding { session.isDemo } set: { session.setDemo($0) })
                 } header: { Text(L("設定")) }
                 Section {
                     LabeledContent(L("版本"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
@@ -55,10 +37,6 @@ struct MoreView: View {
             .scrollContentBackground(.hidden)
             .background(Theme.frame.ignoresSafeArea())
             .navigationTitle(L("更多"))
-            .sheet(item: $editing) { ServerForm(server: $0) }
-            .confirmationDialog(L("刪除這個控制器？"), isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, titleVisibility: .visible, presenting: removing) { server in
-                Button(L("刪除"), role: .destructive) { session.remove(server) }
-            } message: { Text($0.title) }
         }
     }
 }
@@ -142,7 +120,7 @@ private extension LogLine.Level {
     }
 }
 
-/// Opens well-known sites through one exit. The core makes the requests, not the phone.
+/// Opens well-known sites through one exit.
 struct TestView: View {
     private static let sites = [
         ("Google", "https://www.google.com/generate_204"), ("YouTube", "https://www.youtube.com/generate_204"), ("GitHub", "https://github.com"),
@@ -162,7 +140,7 @@ struct TestView: View {
                     ForEach(store.snapshot.visibleGroups(mode: .rule)) { Text($0.name).tag($0.name) }
                     Text("DIRECT").tag("DIRECT")
                 }
-            } footer: { Text(L("由控制器那台設備發出請求，測的是它的網絡，不是 iPhone 的。能連上不代表服務在該地區可用。")) }
+            } footer: { Text(L("能連上不代表服務在該地區可用。")) }
             Section {
                 ForEach(Self.sites, id: \.0) { name, _ in
                     HStack {

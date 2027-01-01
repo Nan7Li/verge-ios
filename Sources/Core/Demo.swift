@@ -16,7 +16,6 @@ actor Demo: Controlling {
     func patch(_ change: ConfigChange) {
         switch change {
         case .mode(let mode): current.mode = mode.rawValue
-        case .tun(let on): current.tun = .init(enable: on)
         case .allowLan(let on): current.allowLan = on
         case .ipv6(let on): current.ipv6 = on
         }
@@ -65,6 +64,9 @@ actor Demo: Controlling {
     }
     func updateRuleProvider(_ name: String) async throws { try await Task.sleep(for: .seconds(1)) }
     func close(connection id: String?) { if let id { closedIDs.insert(id) } else { closedIDs.formUnion((0..<12).map { "demo-\($0)" }) } }
+    func isLoaded() -> Bool { true }
+    func load(_ payload: String) async throws { try await Task.sleep(for: .seconds(1)) }
+    func resolve(_ name: String) -> [String] { ["198.18.0.12"] }
     private func isClosed(_ id: String) -> Bool { closedIDs.contains(id) }
 
     private static func wave(_ tick: Int) -> Traffic {

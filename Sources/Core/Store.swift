@@ -5,10 +5,10 @@ import Observation
 @MainActor
 @Observable
 final class Store {
-    enum Status: Equatable { case connecting, running, offline(String) }
+    enum Status: Equatable { case stopped, connecting, running, offline(String) }
 
     let api: any Controlling
-    private(set) var status = Status.connecting
+    private(set) var status = Status.stopped
     private(set) var version = ""
     private(set) var config: CoreConfig?
     private(set) var snapshot = ProxySnapshot()
@@ -52,6 +52,7 @@ final class Store {
     /// Connects, and connects again after every interruption, until `stop()`.
     func start() {
         guard live == nil else { return }
+        status = .connecting
         live = Task { [weak self] in
             var wait = 1.0
             while !Task.isCancelled {
@@ -82,7 +83,15 @@ final class Store {
         stopTesting()
     }
 
-    func retry() { stop(); status = .connecting; start() }
+    func retry() { stop(); start() }
+
+    /// The VPN is off: what was live is over, the rest stays readable.
+    func end() {
+        stop()
+        status = .stopped
+        (history, peak, total, memory) = ([], Traffic(up: 0, down: 0), nil, nil)
+        (latest, connections) = ([], [])
+    }
 
     private func load() async throws {
         version = try await api.version()
@@ -174,13 +183,15 @@ final class Store {
     }
 
     func refresh() async {
+        guard status != .stopped else { return }
         await attempt {
             try await load()
-            if live == nil || !isOnline { retry() }
+            if !isOnline { retry() }
         }
     }
 
-    func apply(_ change: ConfigChange) async {
+    @discardableResult
+    func apply(_ change: ConfigChange) async -> Bool {
         await attempt {
             try await api.patch(change)
             // What is shown is what the core says, not what was asked for.
@@ -195,6 +206,12 @@ final class Store {
             try await api.select(node, in: group)
             snapshot = try await api.proxies()
         }
+    }
+
+    func load(_ payload: String) async throws {
+        try await api.load(payload)
+        measured = [:]
+        if isOnline { try await load() }
     }
 
     func close(_ connection: Connection) async { await attempt { try await api.close(connection: connection.id) } }

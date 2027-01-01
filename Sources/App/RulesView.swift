@@ -12,7 +12,7 @@ struct RulesView: View {
                 && (search.isEmpty || [rule.type, rule.payload, rule.proxy].contains { $0.localizedCaseInsensitiveContains(search) })
         }
         let sets = store.providers.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) }
-        NavigationStack {
+        Group {
             List {
                 Group {
                     VStack(spacing: 12) {
@@ -33,7 +33,7 @@ struct RulesView: View {
             }
             .listStyle(.plain).scrollContentBackground(.hidden)
             .refreshable { await store.refresh() }
-            .page(L("規則"))
+            .page(L("規則"), large: false)
             .searchable(text: $search, prompt: L("搜尋規則或規則集"))
             .autocorrectionDisabled()
             .toolbar {

@@ -5,11 +5,11 @@ enum ControllerError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .badAddress: L("地址格式不對，例如 192.168.1.2:9097")
-        case .unauthorized: L("訪問密鑰不對")
-        case .unreachable(let reason): L("連不到控制器：\(reason)")
-        case .refused(let status, let message): L("控制器拒絕了這個操作（\(status)）\(message)")
-        case .notMihomo: L("這個地址有回應，但不是 Mihomo 控制器")
+        case .badAddress: L("內核地址不對")
+        case .unauthorized: L("內核拒絕了這個 App，請斷開後重新連接")
+        case .unreachable(let reason): L("連不到內核：\(reason)")
+        case .refused(let status, let message): L("內核拒絕了這個操作（\(status)）\(message)")
+        case .notMihomo: L("內核的回應看不懂")
         }
     }
 }
@@ -27,6 +27,11 @@ protocol Controlling: Sendable {
     func ruleProviders() async throws -> [RuleProvider]
     func updateRuleProvider(_ name: String) async throws
     func close(connection id: String?) async throws
+    /// False while the tunnel waits for its first configuration and lets nothing through.
+    func isLoaded() async throws -> Bool
+    /// Replaces the running configuration. The core checks it first and keeps the old one when it is wrong.
+    func load(_ payload: String) async throws
+    func resolve(_ name: String) async throws -> [String]
     func traffic() -> AsyncThrowingStream<Traffic, Error>
     func memory() -> AsyncThrowingStream<Memory, Error>
     func connections() -> AsyncThrowingStream<ConnectionSnapshot, Error>
@@ -34,12 +39,11 @@ protocol Controlling: Sendable {
 }
 
 enum ConfigChange: Equatable, Sendable {
-    case mode(RunMode), tun(Bool), allowLan(Bool), ipv6(Bool)
+    case mode(RunMode), allowLan(Bool), ipv6(Bool)
     var body: Data {
         let value: [String: Any] = switch self {
         case .mode(let mode): ["mode": mode.rawValue]
-        case .tun(let on): ["tun": ["enable": on]]
-        case .allowLan(let on): ["allow-lan": on]
+        case .allowLan(let on): ["allow-lan": on, "mixed-port": on ? CoreSettings.lanPort : 0]
         case .ipv6(let on): ["ipv6": on]
         }
         return try! JSONSerialization.data(withJSONObject: value)
@@ -153,6 +157,18 @@ struct Controller: Controlling {
 
     func close(connection id: String?) async throws {
         try await run("/connections" + (id.map { "/" + Self.encode($0) } ?? ""), method: "DELETE")
+    }
+
+    func isLoaded() async throws -> Bool {
+        struct Reply: Decodable { var loaded: Bool }
+        return try await get("/verge/config", as: Reply.self).loaded
+    }
+    /// Loading can download node lists and rule sets first.
+    func load(_ payload: String) async throws { try await run("/verge/config", method: "PUT", body: Data(payload.utf8), timeout: 120) }
+
+    func resolve(_ name: String) async throws -> [String] {
+        struct Reply: Decodable { struct Answer: Decodable { var data: String }; var Answer: [Answer]? }
+        return try await get("/dns/query?name=\(Self.encode(name))&type=A", as: Reply.self).Answer?.map(\.data) ?? []
     }
 
     func traffic() -> AsyncThrowingStream<Traffic, Error> { stream("/traffic") }

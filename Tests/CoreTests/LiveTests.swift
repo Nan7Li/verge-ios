@@ -8,7 +8,10 @@ final class LiveTests: XCTestCase {
 
     override func setUpWithError() throws {
         guard let address = ProcessInfo.processInfo.environment["MIHOMO"] else { throw XCTSkip("no core") }
-        api = try Controller(Server(address: address, secret: "test"))
+        api = try Self.controller(address)
+    }
+    private static func controller(_ address: String, secret: String = "test") throws -> Controller {
+        try Controller(Server(port: URL(string: address)?.port ?? 0, secret: secret))
     }
 
     func testReadsEverything() async throws {
@@ -31,13 +34,37 @@ final class LiveTests: XCTestCase {
             let now = try await api.proxies().nodes["Main"]?.now
             XCTAssertEqual(now, node)
         }
-        for change in [ConfigChange.allowLan(true), .ipv6(false), .mode(.global)] { try await api.patch(change) }
+        for change in [ConfigChange.ipv6(false), .mode(.global)] { try await api.patch(change) }
         var config = try await api.config()
-        XCTAssertEqual(config.allowLan, true); XCTAssertEqual(config.ipv6, false); XCTAssertEqual(config.runMode, .global)
+        XCTAssertEqual(config.ipv6, false); XCTAssertEqual(config.runMode, .global)
         try await api.patch(.mode(.rule))
         config = try await api.config()
         XCTAssertEqual(config.runMode, .rule)
         try await api.close(connection: nil)
+    }
+
+    func testFirstConfiguration() async throws {
+        let core = try Self.controller(ProcessInfo.processInfo.environment["FRESH"]!)
+        var loaded = try await core.isLoaded()
+        XCTAssertFalse(loaded)
+        let waiting = try await core.rules()
+        XCTAssertEqual(waiting.map(\.proxy), ["REJECT"])
+        // A subscription cannot move the controller or open a port.
+        let source = "mixed-port: 1\nallow-lan: true\nsecret: other\nexternal-controller: 0.0.0.0:1\n" + ProfileTests.text
+        let compiled = try await ProfileTests.engine.compile(.init(source: source, name: "", id: ""), keep: CoreSettings().keep)
+        try await core.load(compiled.payload)
+        loaded = try await core.isLoaded()
+        XCTAssertTrue(loaded)
+        try await core.patch(.allowLan(true))
+        var config = try await core.config()
+        XCTAssertEqual(config.listenPort, CoreSettings.lanPort); XCTAssertEqual(config.allowLan, true)
+        try await core.patch(.allowLan(false))
+        config = try await core.config()
+        XCTAssertEqual(config.mixedPort, 0); XCTAssertEqual(config.allowLan, false)
+        // A wrong one is refused and changes nothing.
+        do { try await core.load(#"{"rules":["MATCH,Nobody"]}"#); XCTFail("accepted") } catch { guard case .refused(400, _) = error as? ControllerError else { return XCTFail("\(error)") } }
+        let groups = try await core.proxies().visibleGroups(mode: .rule).map(\.all)
+        XCTAssertEqual(groups, [["HK"]])
     }
 
     func testDelay() async throws {
@@ -50,9 +77,9 @@ final class LiveTests: XCTestCase {
     }
 
     func testWrongSecretAndNoServer() async throws {
-        let wrong = try Controller(Server(address: api.base.absoluteString, secret: "no"))
+        let wrong = try Self.controller(api.base.absoluteString, secret: "no")
         do { _ = try await wrong.version(); XCTFail("accepted") } catch { XCTAssertEqual(error as? ControllerError, .unauthorized) }
-        let nobody = try Controller(Server(address: "127.0.0.1:19099"))
+        let nobody = try Self.controller("http://127.0.0.1:19099")
         do { _ = try await nobody.version(); XCTFail("accepted") } catch { guard case .unreachable = error as? ControllerError else { return XCTFail("\(error)") } }
     }
 

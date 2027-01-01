@@ -3,8 +3,7 @@ import SwiftUI
 struct HomeView: View {
     @Environment(Store.self) private var store
     @Environment(Session.self) private var session
-    @Binding var tab: AppTab
-    @State private var tunChange: Bool?
+    @Environment(Library.self) private var library
     @State private var showTiers = false
     @State private var copied = 0
 
@@ -12,7 +11,8 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 0) {
-                    OfflineNotice().padding(.horizontal, 20).padding(.vertical, store.isOnline ? 0 : 12)
+                    OfflineNotice().padding(.horizontal, 20).padding(.bottom, 12)
+                    connectPanel
                     Hairline()
                     numbers
                     Hairline()
@@ -33,13 +33,11 @@ struct HomeView: View {
             .refreshable { await store.refresh() }
             .page(L("概覽"))
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) { ServerMenu() }
+                ToolbarItem(placement: .topBarLeading) { Image("Logo").resizable().scaledToFit().frame(width: 22, height: 22).foregroundStyle(Theme.primary).accessibilityHidden(true) }
                 ToolbarItem(placement: .topBarTrailing) { StatusPill(status: store.status) }
             }
-            .confirmationDialog(tunChange == true ? L("開啟 TUN？") : L("關閉 TUN？"), isPresented: Binding { tunChange != nil } set: { if !$0 { tunChange = nil } }, titleVisibility: .visible, presenting: tunChange) { on in
-                Button(on ? L("開啟") : L("關閉"), role: on ? nil : .destructive) { Task { await store.apply(.tun(on)) } }
-            } message: { _ in Text(L("那台設備上的連線會短暫中斷。如果 iPhone 也透過它上網，可能會連不回來。")) }
             .sensoryFeedback(.success, trigger: copied)
+            .sensoryFeedback(.impact, trigger: session.isOn)
         }
     }
 
@@ -61,7 +59,7 @@ struct HomeView: View {
             GridRow {
                 number(L("主節點延遲"), nil, store.isOnline ? delay.parts : nil, Theme.text(delay.tier), leaf ?? "—")
                 Hairline(vertical: true)
-                Button { tab = .connections } label: {
+                Button { session.tab = .connections } label: {
                     number(L("活躍連線"), nil, store.isOnline ? ByteText(number: "\(store.connections.count)", unit: "") : nil, Theme.foreground,
                            L("記憶體 \(store.memory.map { bytes($0).text } ?? "—")"))
                 }
@@ -142,23 +140,52 @@ struct HomeView: View {
         .padding(20).frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    /// Verge's main switch, as large as a thumb.
+    private var connectPanel: some View {
+        let busy = session.isWorking || session.vpn.isBusy
+        let empty = library.selected == nil && !session.isDemo
+        return HStack(spacing: 16) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(session.isDemo ? L("示範") : library.selected?.name ?? L("還沒有選擇配置")).font(.title3.weight(.semibold)).lineLimit(1)
+                Group {
+                    if busy { Text(L("請稍候…")) }
+                    else if let start = session.vpn.startedAt { Text(timerInterval: start...Date.distantFuture, countsDown: false).monospacedDigit() }
+                    else if empty { Text(L("先加入訂閱或節點")) }
+                    else { Text(session.isOn ? L("已連接") : L("未連接")) }
+                }
+                .font(.footnote).foregroundStyle(Theme.secondary)
+            }
+            Spacer()
+            Button { Task { await session.toggle() } } label: {
+                Group { if busy { ProgressView().tint(Theme.onPrimary) } else { Image(systemName: empty ? "plus" : "power").font(.title2.weight(.semibold)) } }
+                    .frame(width: 60, height: 60)
+                    .foregroundStyle(session.isOn || busy ? Theme.onPrimary : Theme.primary)
+                    .background(session.isOn || busy ? Theme.primary : Theme.selected, in: .circle)
+                    .overlay(Circle().stroke(Theme.selectedBorder, lineWidth: 1))
+            }
+            .buttonStyle(.plain).disabled(session.isWorking)
+            .accessibilityLabel(session.isOn ? L("斷開") : empty ? L("新增配置") : L("連接"))
+        }
+        .padding(.horizontal, 20).padding(.vertical, 16)
+    }
+
     private var proxyPanel: some View {
         panel(L("代理服務")) {
-            Toggle(isOn: Binding { store.config?.tun?.enable ?? false } set: { tunChange = $0 }) { Text("TUN").font(.body.weight(.semibold)) }
-                .disabled(!store.isOnline)
-            Toggle(isOn: Binding { store.config?.allowLan ?? false } set: { on in Task { await store.apply(.allowLan(on)) } }) { Text(L("允許區域網連接")).font(.body.weight(.semibold)) }
-                .disabled(!store.isOnline)
-            Toggle(isOn: Binding { store.config?.ipv6 ?? false } set: { on in Task { await store.apply(.ipv6(on)) } }) { Text("IPv6").font(.body.weight(.semibold)) }
-                .disabled(!store.isOnline)
-            HStack {
-                Text(L("監聽端口")).font(.body.weight(.semibold))
-                Spacer()
-                if let port = store.config?.listenPort {
+            Toggle(isOn: Binding { session.vpn.onDemand } set: { on in Task { await session.setOnDemand(on) } }) { Text(L("自動連接")).font(.body.weight(.semibold)) }
+                .disabled(!session.vpn.isOn)
+            Text(L("開啟後由系統保持 VPN 連接，斷線會自動重連。")).font(.caption).foregroundStyle(Theme.secondary)
+            Toggle(isOn: Binding { (store.isOnline ? store.config?.ipv6 : session.settings.ipv6) ?? false } set: { on in Task { await session.set(.ipv6(on)) } }) { Text("IPv6").font(.body.weight(.semibold)) }
+            Toggle(isOn: Binding { (store.isOnline ? store.config?.allowLan : session.settings.allowLan) ?? false } set: { on in Task { await session.set(.allowLan(on)) } }) { Text(L("允許區域網連接")).font(.body.weight(.semibold)) }
+            if store.isOnline, let port = store.config?.listenPort {
+                HStack {
+                    Text(L("監聽端口")).font(.body.weight(.semibold))
+                    Spacer()
                     Button { copy("\(port)"); copied += 1 } label: {
                         HStack(spacing: 8) { Text(String(port)).monospaced(); Image(systemName: "square.on.square").font(.footnote) }
                     }
                     .buttonStyle(.plain).accessibilityHint(L("點一下複製"))
-                } else { Text("—").foregroundStyle(Theme.secondary) }
+                }
+                Text(L("同一網絡的任何設備都能用這個端口上網，只在信任的網絡開啟。")).font(.caption).foregroundStyle(Theme.secondary)
             }
         }
         .tint(Theme.primary)
@@ -167,14 +194,14 @@ struct HomeView: View {
     private var corePanel: some View {
         panel(L("內核")) {
             HStack {
-                Text(session.isDemo ? L("示範") : session.current?.title ?? "").font(.body.weight(.semibold)).lineLimit(1)
+                Text(session.isDemo ? L("示範") : library.selected?.name ?? L("還沒有選擇配置")).font(.body.weight(.semibold)).lineLimit(1)
                 Spacer()
                 Text("Mihomo \(store.version)").font(.footnote.monospaced()).foregroundStyle(Theme.secondary)
             }
             HStack(spacing: 16) {
-                Button(L("代理組 \(store.snapshot.visibleGroups(mode: .rule).count)")) { tab = .proxies }
-                Button(L("規則 \(store.rules.count)")) { tab = .rules }
-                Button(L("規則集 \(store.providers.count)")) { tab = .rules }
+                Button(L("代理組 \(store.snapshot.visibleGroups(mode: .rule).count)")) { session.tab = .proxies }
+                Button(L("規則 \(store.rules.count)")) { session.tab = .more }
+                Button(L("規則集 \(store.providers.count)")) { session.tab = .more }
             }
             .font(.footnote).buttonStyle(.plain).foregroundStyle(Theme.secondary)
             ModePicker()
@@ -186,7 +213,7 @@ struct HomeView: View {
             let groups = store.snapshot.visibleGroups(mode: store.config?.runMode).prefix(3)
             if groups.isEmpty { Text(L("沒有可用的代理組")).font(.subheadline).foregroundStyle(Theme.secondary) }
             ForEach(groups) { group in
-                Button { tab = .proxies } label: {
+                Button { session.tab = .proxies } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
                             Circle().fill(Theme.bar(store.delay(of: group.name).tier)).frame(width: 6, height: 6)
@@ -220,34 +247,11 @@ private extension Delay {
 
 struct ModePicker: View {
     @Environment(Store.self) private var store
-    var body: some View {
-        Segments(items: RunMode.allCases.map { ($0, $0.title) }, selection: store.config?.runMode) { mode in
-            Task { await store.apply(.mode(mode)) }
-        }
-        .disabled(!store.isOnline)
-    }
-}
-
-struct ServerMenu: View {
     @Environment(Session.self) private var session
-    @State private var adding = false
     var body: some View {
-        Menu {
-            ForEach(session.servers) { server in
-                Button { session.open(server) } label: {
-                    if server.id == session.current?.id { Label(server.title, systemImage: "checkmark") } else { Text(server.title) }
-                }
-            }
-            Divider()
-            Button(L("新增控制器"), systemImage: "plus") { adding = true }
-        } label: {
-            HStack(spacing: 6) {
-                Image("Logo").resizable().scaledToFit().frame(width: 22, height: 22)
-                Text(session.isDemo ? L("示範") : session.current?.title ?? "").font(.subheadline.weight(.semibold)).lineLimit(1).frame(maxWidth: 140, alignment: .leading).fixedSize()
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold))
-            }
+        Segments(items: RunMode.allCases.map { ($0, $0.title) }, selection: store.isOnline ? store.config?.runMode : session.settings.mode) { mode in
+            Task { await session.set(.mode(mode)) }
         }
-        .sheet(isPresented: $adding) { ServerForm(server: Server()) }
     }
 }
 

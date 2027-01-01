@@ -5,3 +5,4 @@ Generated/
 *.xcodeproj/
 *.ipa
 .DS_Store
+build-tests.log

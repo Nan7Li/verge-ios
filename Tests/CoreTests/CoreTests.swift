@@ -2,27 +2,10 @@ import XCTest
 @testable import VergeCore
 
 final class CoreTests: XCTestCase {
-    func testServerAddresses() {
-        func url(_ text: String) -> String? { Server(address: text).url?.absoluteString }
-        XCTAssertEqual(url(" 192.168.1.2 "), "http://192.168.1.2:9090")
-        XCTAssertEqual(url("192.168.1.2:9097"), "http://192.168.1.2:9097")
-        XCTAssertEqual(url("https://core.example.com/"), "https://core.example.com")
-        XCTAssertEqual(url("http://10.0.0.1:9090/ui/?hostname=a#/proxies"), "http://10.0.0.1:9090")
-        XCTAssertEqual(url("https://example.com/mihomo/"), "https://example.com/mihomo")
-        XCTAssertEqual(url("[fd00::1]:9090"), "http://[fd00::1]:9090")
-        XCTAssertNil(url("")); XCTAssertNil(url("ftp://a")); XCTAssertNil(url("http://"))
-    }
-
-    func testExposedOnlyForPlainPublicAddresses() {
-        for safe in ["192.168.1.2", "10.1.1.1", "172.31.0.1", "100.100.1.1", "router", "mac.local", "[fd00::1]:9090", "https://example.com"] {
-            XCTAssertFalse(Server(address: safe).isExposed, safe)
-        }
-        for open in ["8.8.8.8", "172.32.0.1", "example.com:9090", "100.128.0.1"] { XCTAssertTrue(Server(address: open).isExposed, open) }
-    }
-
-    func testSecretIsNotInTheSavedList() throws {
-        let data = try JSONEncoder().encode(Server(name: "a", address: "b", secret: "hidden"))
-        XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("hidden"))
+    func testServerIsDifferentEveryTime() {
+        let (a, b) = (Server.random(), Server.random())
+        XCTAssertNotEqual(a.secret, b.secret); XCTAssertGreaterThan(a.secret.count, 24)
+        XCTAssertEqual(Server(port: 1234, secret: "").url?.absoluteString, "http://127.0.0.1:1234")
     }
 
     func testDelayTiersMatchVerge() {
@@ -92,5 +75,72 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(store.connections.count, 1)
         store.connectionsPaused = false
         XCTAssertEqual(store.connections.count, 0)
+    }
+}
+
+final class ProfileTests: XCTestCase {
+    static let engine = try! Engine(directory: URL(filePath: #filePath).deletingLastPathComponent().appending(path: "../../Resources/Engine").standardizedFileURL)
+    static let text = "proxies: [{name: HK, type: ss, server: a.test, port: 1, cipher: aes-128-gcm, password: \"0123\"}]\nproxy-groups: [{name: Main, type: select, proxies: [HK]}]\nrules: [\"MATCH,Main\"]\n"
+
+    @MainActor
+    func testLibrary() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let library = Library(folder: folder, engine: Self.engine)
+        try await library.add(name: "One", text: Self.text)
+        do { try await library.add(name: "Bad", text: "<html>login</html>"); XCTFail("accepted") } catch {}
+        XCTAssertEqual(library.profiles.map(\.name), ["One"])
+        let id = library.profiles[0].id
+        XCTAssertEqual(library.selected?.id, id)
+        XCTAssertTrue(library.needsApply)
+        library.setApplied(at: .now)
+        XCTAssertFalse(library.needsApply)
+        try library.change(id) { $0.pins = ["DOMAIN,a.com,DIRECT"]; $0.layer.script = "function main(c){c.x=1;return c}"; $0.layer.scriptOn = true }
+        XCTAssertTrue(library.needsApply)
+        let again = Library(folder: folder, engine: Self.engine)
+        XCTAssertEqual(again.profiles, library.profiles)
+        let result = try await again.compile(id, keep: CoreSettings(mode: .global, allowLan: true).keep)
+        let config = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(result.payload.utf8)) as? [String: Any])
+        XCTAssertEqual(config["rules"] as? [String], ["DOMAIN,a.com,DIRECT", "MATCH,Main"])
+        XCTAssertEqual(config["x"] as? Int, 1); XCTAssertEqual(config["mixed-port"] as? Int, CoreSettings.lanPort); XCTAssertEqual(config["mode"] as? String, "global"); XCTAssertNil(config["ipv6"])
+        try again.remove(id)
+        XCTAssertNil(again.selected)
+        XCTAssertThrowsError(try again.source(id))
+    }
+
+    func testEndlessScriptIsGivenUp() async {
+        do {
+            _ = try await Self.engine.compile(.init(source: Self.text, name: "", id: "", scripts: ["function main(c){while(true){}}"]))
+            XCTFail("finished")
+        } catch { XCTAssertTrue(error is EngineError) }
+    }
+
+    func testSubscriptionHeaders() {
+        let usage = Library.usage("upload=1; download=2; total=10; expire=1800000000")
+        XCTAssertEqual(usage, .init(used: 3, total: 10, expires: Date(timeIntervalSince1970: 1_800_000_000)))
+        XCTAssertNil(Library.usage("upload=1")); XCTAssertNil(Library.usage(nil))
+        XCTAssertEqual(Library.fileName("attachment; filename*=UTF-8''%E9%A6%99%E6%B8%AF.yaml"), "香港")
+        XCTAssertEqual(Library.fileName("attachment; filename=\"My Sub.yaml\""), "My Sub")
+    }
+
+    func testRouteProbe() {
+        func rule(_ type: String, _ payload: String) -> Rule { Rule(type: type, payload: payload, proxy: "X") }
+        let rules = [rule("RuleSet", "ads"), rule("DomainSuffix", "b.com"), rule("IPCIDR", "10.0.0.0/9"), rule("IPCIDR", "fd00::/8"), rule("Match", "")]
+        func index(_ text: String) -> Int? { RouteProbe(rules: rules, target: text).index }
+        XCTAssertEqual(index("https://a.B.com/path"), 1); XCTAssertEqual(index("b.com:443"), 1); XCTAssertEqual(index("ab.com"), 4)
+        XCTAssertEqual(index("10.127.0.1"), 2); XCTAssertEqual(index("10.128.0.1"), 4); XCTAssertEqual(index("fd12::1"), 3)
+        XCTAssertEqual(RouteProbe(rules: rules, target: "ab.com").unknown.count, 3)
+        XCTAssertEqual(RouteProbe(rules: rules, target: "b.com").unknown.map(\.payload), ["ads"])
+    }
+
+    func testPinnedRoute() {
+        func connection(_ host: String) -> Connection { Connection(id: "", metadata: .init(host: host), upload: 0, download: 0, chains: ["HK", "Main"], rule: "") }
+        XCTAssertEqual(PinnedRoute(connection("A.com")).rule, "DOMAIN,a.com,Main")
+        XCTAssertEqual(PinnedRoute(connection("1.2.3.4")).rule, "IP-CIDR,1.2.3.4/32,Main,no-resolve")
+        XCTAssertEqual(PinnedRoute(connection("fd00::1")).rule, "IP-CIDR6,fd00::1/128,Main,no-resolve")
+        var route = PinnedRoute(connection("a.com")); route.value = "a.com,DIRECT"
+        XCTAssertNil(route.rule)
+        route.kind = .address; route.value = "1.2.3.4/33"
+        XCTAssertNil(route.rule)
     }
 }

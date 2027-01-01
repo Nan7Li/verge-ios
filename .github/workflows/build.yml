@@ -21,24 +21,41 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Every text has its translations
-        run: node tools/strings.mjs --check
-      - name: Tests, with a real Mihomo
+        run: node tools/strings.mjs --check && node --test tools/engine-test.mjs
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: tools/core.sh
+      - name: Tests, with the app's own core
         run: bash tools/live-test.sh
   ipa:
     runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26"
+          cache-dependency-path: tools/core.sh
+      - name: Build the core
+        run: |
+          brew install xcodegen > /dev/null & tool=$!
+          bash tools/core.sh ios
+          wait $tool
       - name: Build unsigned app
         run: |
           set -o pipefail
-          brew install xcodegen
           xcodegen generate
           xcodebuild -project Verge.xcodeproj -scheme Verge -configuration Release \
             -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO build \
             | grep -E "error:|warning: .*Sources/|BUILD"
           mkdir -p out/Payload
           cp -R build/Build/Products/Release-iphoneos/Verge.app out/Payload/
+          # Without a certificate, but signing tools read from here which permissions are needed.
+          app=out/Payload/Verge.app
+          for bundle in "$app/PlugIns/Tunnel.appex" "$app"; do codesign -f -s - --entitlements Tunnel/Verge.entitlements --generate-entitlement-der "$bundle"; done
+          codesign -d --entitlements - "$app/PlugIns/Tunnel.appex" | grep -q packet-tunnel-provider
+          size -m "$app/PlugIns/Tunnel.appex/Tunnel" | grep -E "^Segment __(TEXT|DATA)"
           cd out && zip -qr Verge-unsigned.ipa Payload
       - uses: actions/upload-artifact@v4
         with:
@@ -55,6 +72,7 @@ jobs:
         run: |
           set -o pipefail
           brew install xcodegen
+          mkdir -p build/core && touch build/core/geoip.metadb build/core/geosite.dat
           xcodegen generate
           xcodebuild -project Verge.xcodeproj -scheme Verge -configuration Debug -destination 'generic/platform=iOS Simulator' \
             -derivedDataPath build CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS=arm64 build | grep -E "error:|BUILD"
@@ -64,7 +82,7 @@ jobs:
           mkdir -p shots
           for look in light dark; do
             xcrun simctl ui "$id" appearance $look
-            for tab in home proxies connections rules more; do
+            for tab in home proxies profiles connections more; do
               xcrun simctl launch --terminate-running-process "$id" io.github.nan7li.verge -AppleLanguages "(zh-Hant)" -tab $tab -demo
               sleep 5
               xcrun simctl io "$id" screenshot "shots/$tab-$look.png"

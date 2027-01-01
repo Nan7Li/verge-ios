@@ -8,19 +8,14 @@ struct VergeApp: App {
 
     var body: some Scene {
         WindowGroup {
-            Group {
-                if let store = session.store {
-                    MainView().environment(store).id(ObjectIdentifier(store))
-                } else {
-                    WelcomeView()
+            MainView()
+                .environment(session).environment(session.store).environment(session.library)
+                .tint(Theme.primary)
+                .preferredColorScheme(look.scheme)
+                .onChange(of: phase, initial: true) { _, phase in
+                    if phase == .active { session.appear() } else if phase == .background { session.store.stop() }
                 }
-            }
-            .environment(session)
-            .tint(Theme.primary)
-            .preferredColorScheme(look.scheme)
-            .onChange(of: phase) { _, phase in
-                if phase == .active { session.store?.start() } else if phase == .background { session.store?.stop() }
-            }
+                .onOpenURL { session.open($0) }
         }
     }
 }
@@ -28,81 +23,131 @@ struct VergeApp: App {
 @MainActor
 @Observable
 final class Session {
-    private(set) var servers: [Server] = []
-    private(set) var current: Server?
-    private(set) var store: Store?
+    let vpn = VPN()
+    let library: Library
+    private(set) var store: Store
     private(set) var isDemo = false
+    private(set) var settings = CoreSettings()
+    private(set) var isWorking = false
+    var tab = AppTab(rawValue: UserDefaults.standard.string(forKey: "tab") ?? "") ?? .home
+    /// A subscription link from another app, waiting for the user to confirm it.
+    var incoming: Incoming?
+    struct Incoming: Identifiable { let id = UUID(); var name: String; var url: String }
 
     static let defaultTestURL = "https://www.gstatic.com/generate_204"
 
     init() {
-        if let data = UserDefaults.standard.data(forKey: "servers"), let saved = try? JSONDecoder().decode([Server].self, from: data) {
-            servers = saved.map { var server = $0; server.secret = Keychain.read(server.id) ?? ""; return server }
+        library = Library(folder: .applicationSupportDirectory.appending(path: "profiles"), engine: .app)
+        store = Store(api: try! Controller(vpn.server))
+        if let data = UserDefaults.standard.data(forKey: "settings"), let old = try? JSONDecoder().decode(CoreSettings.self, from: data) { settings = old }
+        setTestURL()
+        vpn.changed = { [weak self] in self?.follow() }
+        if ProcessInfo.processInfo.arguments.contains("-demo") { setDemo(true) }
+    }
+
+    var isOn: Bool { isDemo || vpn.isOn }
+
+    func appear() {
+        Task {
+            await vpn.refresh()
+            follow()
+            await updateDue()
         }
-        if ProcessInfo.processInfo.arguments.contains("-demo") { startDemo(); return }
-        let last = UserDefaults.standard.string(forKey: "current")
-        if let server = servers.first(where: { $0.id.uuidString == last }) ?? servers.first { open(server) }
     }
 
-    func open(_ server: Server) {
-        guard let api = try? Controller(server) else { return }
-        UserDefaults.standard.set(server.id.uuidString, forKey: "current")
-        current = server
-        isDemo = false
-        use(api)
+    /// Keeps the live data in step with the VPN, which can also be switched in the system's settings.
+    private func follow() {
+        guard !isDemo else { return store.start() }
+        guard vpn.isOn else { return store.end() }
+        guard !isWorking else { return }
+        store.start()
+        // The app was closed between the start of the tunnel and the configuration.
+        Task { if (try? await store.api.isLoaded()) == false { await apply() } }
     }
 
-    func startDemo() { current = nil; isDemo = true; use(Demo()) }
-
-    func leave() { store?.stop(); store = nil; current = nil; isDemo = false }
-
-    private func use(_ api: any Controlling) {
-        store?.stop()
-        let next = Store(api: api)
-        if let url = UserDefaults.standard.string(forKey: "testURL"), !url.isEmpty { next.testURL = url }
-        store = next
-        next.start()
+    func setDemo(_ on: Bool) {
+        store.end()
+        isDemo = on
+        store = Store(api: on ? Demo() : try! Controller(vpn.server))
+        setTestURL()
+        follow()
     }
 
-    /// Asks the controller first, so a wrong address or secret is never saved.
-    func add(_ server: Server) async throws {
-        _ = try await Controller(server).version()
-        guard Keychain.write(server.secret, for: server.id) else { throw SaveError() }
-        if let index = servers.firstIndex(where: { $0.id == server.id }) { servers[index] = server } else { servers.append(server) }
-        save()
-        open(server)
+    func setTestURL() {
+        let url = UserDefaults.standard.string(forKey: "testURL") ?? ""
+        store.testURL = url.isEmpty ? Self.defaultTestURL : url
     }
 
-    func remove(_ server: Server) {
-        Keychain.delete(server.id)
-        servers.removeAll { $0.id == server.id }
-        save()
-        if current?.id == server.id { if let next = servers.first { open(next) } else { leave() } }
+    // MARK: VPN
+
+    func toggle() async { if isDemo { setDemo(false) } else if vpn.isOn || vpn.isBusy { vpn.stop() } else { await connect() } }
+
+    private func connect() async {
+        guard !isWorking else { return }
+        guard library.selected != nil else { tab = .profiles; return }
+        isWorking = true
+        defer { isWorking = false; follow() }
+        do {
+            // A mistake in the profile shows up before anything is started.
+            let (payload, date) = try await compile()
+            try await vpn.start()
+            do { try await store.load(payload) } catch {
+                vpn.stop()
+                throw error
+            }
+            library.setApplied(at: date)
+        } catch { store.problem = error.localizedDescription }
     }
 
-    private func save() { UserDefaults.standard.set(try? JSONEncoder().encode(servers), forKey: "servers") }
+    private func compile() async throws -> (String, Date) {
+        guard let profile = library.selected else { throw EngineError(message: L("還沒有選擇配置")) }
+        let date = Date.now
+        return (try await library.compile(profile.id, keep: settings.keep).payload, date)
+    }
 
-    struct SaveError: LocalizedError { var errorDescription: String? { L("無法把密鑰存進鑰匙圈") } }
-}
+    /// Gives the running core the latest state of the selected profile. It keeps the old one when the new one is wrong.
+    func apply() async {
+        guard !isDemo, vpn.isOn, !isWorking else { return }
+        isWorking = true
+        defer { isWorking = false }
+        do {
+            let (payload, date) = try await compile()
+            try await store.load(payload)
+            library.setApplied(at: date)
+            store.start()
+        } catch { store.problem = error.localizedDescription }
+    }
 
-/// Secrets stay on this phone: not in backups, not synced.
-enum Keychain {
-    private static func query(_ id: UUID) -> [CFString: Any] {
-        [kSecClass: kSecClassGenericPassword, kSecAttrService: "Verge", kSecAttrAccount: id.uuidString]
+    /// Runs a change in the library, then hands the result to the core when it concerns what is running.
+    func change(_ action: () async throws -> Void) async {
+        do { try await action() } catch is CancellationError { return } catch { store.problem = error.localizedDescription; return }
+        if library.needsApply { await apply() }
     }
-    static func read(_ id: UUID) -> String? {
-        var query = query(id), item: CFTypeRef?
-        query[kSecReturnData] = true
-        guard SecItemCopyMatching(query as CFDictionary, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
+
+    func set(_ change: ConfigChange) async {
+        var next = settings
+        next.apply(change)
+        // The switch must not show something the core refused.
+        if isOn { guard await store.apply(change) else { return } }
+        if isDemo { return }
+        settings = next
+        UserDefaults.standard.set(try? JSONEncoder().encode(next), forKey: "settings")
+        // The saved copy of the extension still has the old value.
+        if vpn.isOn { await apply() }
     }
-    static func write(_ secret: String, for id: UUID) -> Bool {
-        delete(id)
-        guard !secret.isEmpty else { return true }
-        var item = query(id)
-        item[kSecValueData] = Data(secret.utf8)
-        item[kSecAttrAccessible] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
-        return SecItemAdd(item as CFDictionary, nil) == errSecSuccess
+
+    func setOnDemand(_ on: Bool) async { do { try await vpn.setOnDemand(on) } catch { store.problem = error.localizedDescription } }
+
+    private func updateDue() async {
+        for profile in library.profiles where profile.isDue { try? await library.update(profile.id) }
+        if library.needsApply { await apply() }
     }
-    static func delete(_ id: UUID) { SecItemDelete(query(id) as CFDictionary) }
+
+    /// clash://install-config?url=…&name=…
+    func open(_ link: URL) {
+        guard link.host() == "install-config", let items = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems,
+              let url = items.first(where: { $0.name == "url" })?.value else { return }
+        tab = .profiles
+        incoming = Incoming(name: items.first { $0.name == "name" }?.value ?? "", url: url)
+    }
 }

@@ -1,0 +1,200 @@
+// Mihomo inside the app's VPN extension. tools/core.sh compiles this file in a checkout of Mihomo:
+// for iOS as a C archive, and for the computer as a small program that the tests talk to.
+package main
+
+// #include <stdlib.h>
+import "C"
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"runtime/debug"
+	"strings"
+	"sync"
+	"syscall"
+
+	"github.com/metacubex/chi"
+	"github.com/metacubex/chi/render"
+	"github.com/metacubex/mihomo/component/iface"
+	"github.com/metacubex/mihomo/component/process"
+	"github.com/metacubex/mihomo/component/resolver"
+	"github.com/metacubex/mihomo/config"
+	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/hub/executor"
+	"github.com/metacubex/mihomo/hub/route"
+	"github.com/metacubex/mihomo/listener"
+	LC "github.com/metacubex/mihomo/listener/config"
+	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel/statistic"
+	"golang.org/x/sys/unix"
+)
+
+var (
+	lock   sync.Mutex
+	tun    LC.Tun
+	loaded bool // false while nothing but the placeholder runs
+)
+
+// Nothing may leave the phone unproxied between the start of the tunnel and the arrival of the configuration.
+const placeholder = "mode: rule\nrules: [\"MATCH,REJECT\"]\n"
+
+func saved() string { return filepath.Join(constant.Path.HomeDir(), "config.json") }
+
+func apply(data []byte) error {
+	raw, err := config.UnmarshalRawConfig(data)
+	if err != nil {
+		return err
+	}
+	// The app decides how the core is reached; a subscription does not.
+	raw.ExternalController, raw.ExternalControllerTLS, raw.ExternalControllerUnix, raw.ExternalControllerPipe = "", "", "", ""
+	raw.ExternalUI, raw.ExternalUIURL, raw.ExternalDohServer, raw.Secret = "", "", "", ""
+	raw.Listeners, raw.Tunnels, raw.ShadowSocksConfig, raw.VmessConfig, raw.TuicServer.Enable = nil, nil, "", "", false
+	raw.Interface, raw.RoutingMark, raw.NTP.WriteToSystem = "", 0, false
+	raw.FindProcessMode = process.FindProcessOff // iOS does not tell which app a connection belongs to
+	raw.GeodataMode, raw.GeoAutoUpdate, raw.GeodataLoader = false, false, "memconservative"
+	raw.Profile.StoreSelected = true
+	raw.Tun.Enable = false
+	// The tunnel sends every DNS query here, so the core must answer them.
+	if !raw.DNS.Enable {
+		raw.DNS.Enable = true
+		raw.DNS.EnhancedMode = constant.DNSFakeIP
+		raw.DNS.NameServer = []string{"https://223.5.5.5/dns-query", "https://1.12.12.12/dns-query"}
+		raw.DNS.FakeIPFilter = append(raw.DNS.FakeIPFilter, "*.lan", "*.local", "+.push.apple.com", "captive.apple.com", "time.*.com", "+.stun.*.*")
+	}
+	raw.DNS.Listen = ""
+	cfg, err := config.ParseRawConfig(raw)
+	if err != nil {
+		return err
+	}
+	cfg.General.Tun = tun
+	executor.ApplyConfig(cfg, true)
+	debug.FreeOSMemory()
+	if tun.Enable && !listener.GetTunConf().Enable {
+		return errors.New("the core could not open the tunnel")
+	}
+	return nil
+}
+
+func routes(r chi.Router) {
+	r.Get("/verge/config", func(w http.ResponseWriter, r *http.Request) {
+		lock.Lock()
+		defer lock.Unlock()
+		render.JSON(w, r, render.M{"loaded": loaded})
+	})
+	// Checks the configuration, runs it, and keeps it for starts without the app.
+	r.Put("/verge/config", func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 32<<20))
+		if err == nil {
+			lock.Lock()
+			defer lock.Unlock()
+			if err = apply(data); err == nil {
+				loaded = true
+				err = write(saved(), data)
+			}
+		}
+		if err != nil {
+			render.Status(r, http.StatusBadRequest)
+			render.JSON(w, r, render.M{"message": err.Error()})
+			return
+		}
+		render.NoContent(w, r)
+	})
+}
+
+func write(path string, data []byte) error {
+	if err := os.WriteFile(path+".new", data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(path+".new", path)
+}
+
+func start(home string, fd, port int, secret string, fresh bool) error {
+	lock.Lock()
+	defer lock.Unlock()
+	constant.SetHomeDir(home)
+	route.SetEmbedMode(true)
+	if fd > 0 {
+		// The extension is killed near 50 MB, Swift and the system included.
+		debug.SetMemoryLimit(34 << 20)
+		debug.SetGCPercent(40)
+		tun = LC.Tun{
+			Enable: true, FileDescriptor: fd, Stack: constant.TunGvisor, MTU: 4064,
+			DNSHijack:    []string{"0.0.0.0:53"},
+			Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")},
+			Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")},
+			ProcessorsPerChannel: 1,
+		}
+	}
+	data := []byte(placeholder)
+	if !fresh {
+		old, err := os.ReadFile(saved())
+		if err != nil {
+			return errors.New("open the app and connect once first")
+		}
+		data = old
+	}
+	if err := apply(data); err != nil {
+		return err
+	}
+	loaded = !fresh
+	route.Register(routes)
+	route.ReCreateServer(&route.Config{Addr: fmt.Sprintf("127.0.0.1:%d", port), Secret: secret})
+	return nil
+}
+
+// The system gives the extension a tunnel but no official way to its descriptor.
+func tunnelDescriptor() (int, error) {
+	for fd := 0; fd < 1024; fd++ {
+		if name, err := unix.GetsockoptString(fd, 2, 2); err == nil && strings.HasPrefix(name, "utun") {
+			return syscall.Dup(fd) // the core closes its own copy
+		}
+	}
+	return 0, errors.New("the system gave no tunnel")
+}
+
+// VergeStart returns nil, or a message the caller must free.
+//
+//export VergeStart
+func VergeStart(home *C.char, port C.int, secret *C.char, fresh C.int) *C.char {
+	fd, err := tunnelDescriptor()
+	if err == nil {
+		err = start(C.GoString(home), fd, int(port), C.GoString(secret), fresh != 0)
+	}
+	if err != nil {
+		return C.CString(err.Error())
+	}
+	return nil
+}
+
+//export VergeStop
+func VergeStop() { executor.Shutdown() }
+
+// VergeNetworkChanged drops what was opened through the previous network, which no longer answers.
+//
+//export VergeNetworkChanged
+func VergeNetworkChanged() {
+	iface.FlushCache()
+	resolver.ResetConnection()
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool { _ = c.Close(); return true })
+}
+
+//export VergeTrim
+func VergeTrim() { debug.FreeOSMemory() }
+
+// Only for tests: verge-core <home> <port> <secret> [fresh]
+func main() {
+	if len(os.Args) < 4 {
+		log.Fatalln("usage: verge-core <home> <port> <secret> [fresh]")
+	}
+	var port int
+	_, _ = fmt.Sscan(os.Args[2], &port)
+	if err := start(os.Args[1], 0, port, os.Args[3], len(os.Args) > 4); err != nil {
+		log.Fatalln("%s", err)
+	}
+	select {}
+}

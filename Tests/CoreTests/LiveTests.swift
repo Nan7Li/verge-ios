@@ -1,13 +1,13 @@
 import XCTest
 @testable import VergeCore
 
-/// Runs against a real Mihomo when CI started one (see tools/live-test.sh).
+/// Runs against the real core when CI started one (see tools/live-test.sh).
 final class LiveTests: XCTestCase {
     private var api: Controller!
-    private let site = "http://127.0.0.1:19091/"
+    private let site = "http://127.0.0.1:19081/"
 
     override func setUpWithError() throws {
-        guard let address = ProcessInfo.processInfo.environment["MIHOMO"] else { throw XCTSkip("no core") }
+        guard let address = ProcessInfo.processInfo.environment["CORE"] else { throw XCTSkip("no core") }
         api = try Self.controller(address)
     }
     private static func controller(_ address: String, secret: String = "test") throws -> Controller {
@@ -16,7 +16,7 @@ final class LiveTests: XCTestCase {
 
     func testReadsEverything() async throws {
         let version = try await api.version()
-        XCTAssertTrue(version.hasPrefix("v1."))
+        XCTAssertFalse(version.isEmpty)
         let config = try await api.config()
         XCTAssertEqual(config.listenPort, 17890)
         let snapshot = try await api.proxies()
@@ -47,8 +47,6 @@ final class LiveTests: XCTestCase {
         let core = try Self.controller(ProcessInfo.processInfo.environment["FRESH"]!)
         var loaded = try await core.isLoaded()
         XCTAssertFalse(loaded)
-        let waiting = try await core.rules()
-        XCTAssertEqual(waiting.map(\.proxy), ["REJECT"])
         // A subscription cannot move the controller or open a port.
         let source = "mixed-port: 1\nallow-lan: true\nsecret: other\nexternal-controller: 0.0.0.0:1\n" + ProfileTests.text
         let compiled = try await ProfileTests.engine.compile(.init(source: source, name: "", id: ""), keep: CoreSettings().keep)
@@ -62,7 +60,7 @@ final class LiveTests: XCTestCase {
         config = try await core.config()
         XCTAssertEqual(config.mixedPort, 0); XCTAssertEqual(config.allowLan, false)
         // A wrong one is refused and changes nothing.
-        do { try await core.load(#"{"rules":["MATCH,Nobody"]}"#); XCTFail("accepted") } catch { guard case .refused(400, _) = error as? ControllerError else { return XCTFail("\(error)") } }
+        do { try await core.load(#"{"rules":["MATCH,Nobody"]}"#); XCTFail("accepted") } catch { guard case .refused = error as? ControllerError else { return XCTFail("\(error)") } }
         let groups = try await core.proxies().visibleGroups(mode: .rule).map(\.all)
         XCTAssertEqual(groups, [["HK"]])
     }
@@ -71,41 +69,22 @@ final class LiveTests: XCTestCase {
         try await api.setAutomation(Automation(scenes: [.init(network: .cellular, mode: "direct")]))
         let automation = try await api.automation()
         XCTAssertTrue(automation.events.isEmpty)
-        let page = try await api.fetch(site, via: "DIRECT")
-        XCTAssertEqual(page.status, 200); XCTAssertEqual(page.body, "ok\n")
-        do { _ = try await api.fetch(site, via: "nobody"); XCTFail("no error") } catch ControllerError.refused(let status, _) { XCTAssertEqual(status, 400) }
-    }
-
-    func testCapture() async throws {
-        try await api.startCapture(CaptureOptions(hosts: ["*.captured.test"]))
-        let status = try await api.capture()
-        XCTAssertTrue(status.running); XCTAssertEqual(status.hosts, ["*.captured.test"])
-        let (certificate, _) = try await URLSession.shared.data(from: URL(string: status.certificate!)!)
-        XCTAssertTrue(String(decoding: certificate, as: UTF8.self).contains("BEGIN CERTIFICATE"))
-        let client = CaptureClient(api: status.api!, token: status.token!)
-        var rules = try await client.rules()
-        rules.groups = [.init(name: "g", source: "127.0.0.1:19091 resHeaders://(x-test: 1)")]
-        try await client.set(rules)
-        let saved = try await client.rules()
-        XCTAssertEqual(saved, rules)
-        let id = try await client.send(Draft(method: "GET", url: site, headers: ["X-A": ["b"]]))
-        let flow = try await client.flows().first { $0.id == id }
-        XCTAssertEqual(flow?.status, 200); XCTAssertEqual(flow?.url, site); XCTAssertEqual(flow?.hits?.count, 1)
-        let detail = try await client.detail(id)
-        XCTAssertEqual(detail.requestHeaders?["X-A"], ["b"]); XCTAssertEqual(detail.responseHeaders?["X-Test"], ["1"])
-        let body = try await client.body(id, "response")
-        XCTAssertEqual(body.data, "ok\n")
-        let curl = try await client.curl(id)
-        XCTAssertTrue(curl.contains("curl"))
-        let pending = try await client.pending()
-        XCTAssertTrue(pending.isEmpty)
-        try await client.clear()
-        let left = try await client.flows()
-        XCTAssertTrue(left.isEmpty)
-        try await api.stopCapture()
-        let end = try await api.capture()
-        XCTAssertFalse(end.running)
-        do { try await api.startCapture(CaptureOptions(hosts: ["a b"])); XCTFail("no error") } catch ControllerError.refused(let status, _) { XCTAssertEqual(status, 400) }
+        do { _ = try await api.fetch(site, via: "nobody"); XCTFail("no error") } catch { guard case .refused = error as? ControllerError else { return XCTFail("\(error)") } }
+        try await api.setCapturing(true)
+        let capturing = try await api.isCapturing()
+        XCTAssertTrue(capturing)
+        let (certificate, _) = try await URLSession.shared.data(from: api.certificate())
+        XCTAssertEqual(certificate.first, 0x30)
+        let flows = try await api.flows(), states = try await api.moduleStates()
+        XCTAssertTrue(flows.isEmpty); XCTAssertTrue(states.isEmpty)
+        let text = "#!name=Test\n#!arguments=key:1\n[URL Rewrite]\n^http://a\\.test _ reject\n[MITM]\nhostname = a.test\n"
+        let info = try await api.read(module: .init(name: "Test", text: text))
+        XCTAssertEqual(info.meta.name, "Test"); XCTAssertTrue(info.issues.isEmpty)
+        try await api.setCapturing(false)
+        // Every question to the DNS reaches the log.
+        let poke = Task { while !Task.isCancelled { _ = try? await api.resolve("localhost"); try? await Task.sleep(for: .milliseconds(300)) } }
+        for try await entry in api.queries() { XCTAssertFalse(entry.domain.isEmpty); break }
+        poke.cancel()
     }
 
     func testDelay() async throws {

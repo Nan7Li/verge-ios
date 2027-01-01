@@ -102,7 +102,7 @@ var engine = (() => {
     if ((base !== null && typeof base === 'object') || (patch !== null && typeof patch === 'object')) fail(`'${key}' has a different type here`)
     return patch
   }
-  const reserved = ['external-controller', 'external-controller-unix', 'external-controller-pipe', 'external-controller-tls', 'secret']
+  const reserved = ['external-controller', 'external-controller-unix', 'external-controller-pipe', 'external-controller-tls', 'secret', 'mitm', 'mesh']
   function rawYaml(root, patch) {
     if (patch === null || patch === undefined) return
     if (!isMap(patch)) fail('the override must be a mapping')
@@ -278,34 +278,37 @@ var engine = (() => {
     root.dns = { ...old, enable: true, nameserver: dns.servers, 'default-nameserver': ['223.5.5.5', '1.1.1.1'], 'enhanced-mode': dns.realIP ? 'redir-host' : 'fake-ip' }
     for (const key of ['fallback', 'nameserver-policy', 'proxy-server-nameserver', 'direct-nameserver']) delete root.dns[key]
   }
-  const tailscaleName = 'Verge-Tailscale'
+  // The core itself sends the addresses and names of the network there.
   function addTailscale(root, t) {
-    if (exists(root, tailscaleName)) fail(`'${tailscaleName}' is already used`)
-    const node = { name: tailscaleName, type: 'tailscale', hostname: t.hostname || 'verge-iphone', 'state-dir': './verge-tailscale', udp: true, 'accept-routes': t.subnets.length > 0 }
-    if (t.exitNode) node['exit-node'] = t.exitNode
-    root.proxies = [...list(root, 'proxies'), node]
-    for (const group of list(root, 'proxy-groups')) if (group['include-all'] === true || group['include-all-proxies'] === true) {
-      group['exclude-filter'] = [`^${tailscaleName}$`, group['exclude-filter']].filter(Boolean).join('`')
+    root.mesh = { tailscale: { enable: true, hostname: t.hostname || 'verge-iphone', 'state-dir': 'verge-tailscale', 'accept-routes': t.subnets.length > 0, ...(t.exitNode ? { 'exit-node': t.exitNode } : {}) } }
+    prependRules(root, t.subnets.map(subnet => `${subnet.includes(':') ? 'IP-CIDR6' : 'IP-CIDR'},${subnet},TAILSCALE,no-resolve`))
+  }
+  function addMitm(root, m) {
+    const modules = (m.modules || []).filter(x => x.on), names = new Set()
+    const last = [...list(root, 'rules')].reverse().find(r => /^MATCH,/i.test(r)), target = last && last.split(',')[1].trim()
+    root.mitm = {
+      enable: true, 'decrypt-tls': true, 'auto-quic-block': m.blockQUIC,
+      // The first entry that matches decides.
+      hostname: m.all ? [...m.hosts.map(h => '-' + h), '*'] : m.hosts,
+      modules: modules.map(x => { let name = x.name; for (let i = 2; names.has(name); i++) name = `${x.name} ${i}`; names.add(name); return { name, text: x.text, enabled: true, arguments: x.arguments || {} } }),
+      // Modules call the proxy of their app by this name.
+      ...(target ? { 'module-policy': { PROXY: target, Proxy: target } } : {}),
     }
-    const rules = [`DOMAIN-SUFFIX,ts.net,${tailscaleName}`, `IP-CIDR,100.64.0.0/10,${tailscaleName},no-resolve`, `IP-CIDR6,fd7a:115c:a1e0::/48,${tailscaleName},no-resolve`]
-    for (const subnet of t.subnets) rules.push(`${subnet.includes(':') ? 'IP-CIDR6' : 'IP-CIDR'},${subnet},${tailscaleName},no-resolve`)
-    prependRules(root, rules)
-    root.dns = { ...(isMap(root.dns) ? root.dns : {}) }
-    root.dns['nameserver-policy'] = { ...(root.dns['nameserver-policy'] || {}), '+.ts.net': `tailscale://${tailscaleName}` }
   }
 
-  /** input: { source, name, id, pipelines: [text], scripts: [text], pins: [rule], sets, dns, tailscale, keep: {key: value} } */
+  /** input: { source, name, id, pipelines: [text], scripts: [text], pins: [rule], sets, dns, tailscale, mitm, keep: {key: value} } */
   function compile(input) {
     const log = [], warnings = [], context = { name: input.name, id: input.id }
     let root = loadConfig(input.source)
     for (const text of input.pipelines || []) root = pipeline(root, text, context, log, warnings)
     for (const code of input.scripts || []) if (code.trim()) root = script(code, root, context, log)
+    for (const key of reserved) delete root[key]
     addSets(root, input.sets || [], warnings)
     if (input.dns) addDNS(root, input.dns)
     if (input.tailscale) addTailscale(root, input.tailscale)
     prependRules(root, ruleList(input.pins || [], 'pins'))
     // How the core can be reached is not up to a subscription: it keeps what it has now.
-    for (const key of reserved) delete root[key]
+    if (input.mitm && input.mitm.on) addMitm(root, input.mitm)
     for (const [key, value] of Object.entries(input.keep || {})) if (value === null) delete root[key]; else root[key] = value
     checkGraph(root)
     return { payload: payload(root), yaml: dump(root), log, warnings, ...count(root) }

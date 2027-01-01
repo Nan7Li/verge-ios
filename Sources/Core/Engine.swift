@@ -67,6 +67,7 @@ struct Engine: Sendable {
         var sets: [RuleSet] = []
         var dns: CoreSettings.DNS?
         var tailscale: CoreSettings.Tailscale?
+        var mitm: Mitm?
     }
 
     /// `keep` is the JSON from `CoreSettings.keep`.

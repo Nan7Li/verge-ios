@@ -1,11 +1,12 @@
 import SwiftUI
 
 enum MorePage: String, Hashable, CaseIterable {
-    case connections, rules, logs, capture, test, probe, diagnostics, sets, automation, network, tailscale, lists, backup
+    case connections, rules, logs, dns, capture, decrypt, modules, test, probe, diagnostics, sets, automation, network, tailscale, lists, backup
 
     var title: String {
         switch self {
-        case .connections: L("連線"); case .rules: L("規則"); case .logs: L("日誌"); case .capture: L("抓包")
+        case .connections: L("連線"); case .rules: L("規則"); case .logs: L("日誌"); case .dns: L("DNS 記錄")
+        case .capture: L("抓包"); case .decrypt: L("HTTPS 解密"); case .modules: L("模組")
         case .test: L("網絡測試"); case .probe: L("分流探測"); case .diagnostics: L("網絡診斷")
         case .sets: L("規則集"); case .automation: L("自動切換"); case .network: L("網絡設定"); case .tailscale: "Tailscale"
         case .lists: L("地理資料庫"); case .backup: L("備份與還原")
@@ -13,7 +14,8 @@ enum MorePage: String, Hashable, CaseIterable {
     }
     private var icon: String {
         switch self {
-        case .connections: "point.3.connected.trianglepath.dotted"; case .rules: "book"; case .logs: "terminal"; case .capture: "dot.radiowaves.left.and.right"
+        case .connections: "point.3.connected.trianglepath.dotted"; case .rules: "book"; case .logs: "terminal"; case .dns: "text.magnifyingglass"
+        case .capture: "dot.radiowaves.left.and.right"; case .decrypt: "lock.open"; case .modules: "puzzlepiece.extension"
         case .test: "bolt"; case .probe: "arrow.triangle.branch"; case .diagnostics: "stethoscope"
         case .sets: "books.vertical"; case .automation: "arrow.triangle.2.circlepath"; case .network: "network"; case .tailscale: "circle.grid.3x3"
         case .lists: "map"; case .backup: "externaldrive"
@@ -23,7 +25,8 @@ enum MorePage: String, Hashable, CaseIterable {
 
     @MainActor @ViewBuilder var view: some View {
         switch self {
-        case .connections: ConnectionsView(); case .rules: RulesView(); case .logs: LogsView(); case .capture: CaptureView()
+        case .connections: ConnectionsView(); case .rules: RulesView(); case .logs: LogsView(); case .dns: DNSLogView()
+        case .capture: CaptureView(); case .decrypt: DecryptView(); case .modules: ModulesView()
         case .test: TestView(); case .probe: ProbeView(); case .diagnostics: DiagnosticsView()
         case .sets: RuleSetsView(); case .automation: AutomationView(); case .network: NetworkView(); case .tailscale: TailscaleView()
         case .lists: ListsView(); case .backup: BackupView()
@@ -45,8 +48,9 @@ struct MoreView: View {
             List {
                 Section {
                     NavigationLink(value: MorePage.connections) { MorePage.connections.label.badge(store.connections.count) }
-                    links([.rules, .logs, .capture])
+                    links([.rules, .logs, .dns])
                 }
+                Section(L("抓包與改寫")) { links([.decrypt, .modules, .capture]) }
                 Section(L("工具")) { links([.test, .probe, .diagnostics]) }
                 Section(L("設定")) { links([.sets, .automation, .network, .tailscale, .lists, .backup]) }
                 Section {
@@ -66,7 +70,7 @@ struct MoreView: View {
                     LabeledContent(L("版本"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—")
                     Link(L("原版 Verge 桌面版"), destination: URL(string: "https://github.com/zzzgydi/verge")!)
                     Link("GPL-3.0", destination: URL(string: "https://www.gnu.org/licenses/gpl-3.0.html")!)
-                } header: { Text(L("關於")) } footer: { Text(L("這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge，抓包引擎是 verge-tap（MIT）。")) }
+                } header: { Text(L("關於")) } footer: { Text(L("這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge，核心是 Concord。")) }
             }
             .scrollContentBackground(.hidden)
             .background(Theme.frame.ignoresSafeArea())

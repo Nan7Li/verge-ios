@@ -268,21 +268,22 @@ struct TailscaleView: View {
                 Section(L("狀態")) {
                     if !store.isOnline { Text(L("先到概覽連接 VPN。")) }
                     else if let status {
-                        LabeledContent(L("狀態"), value: status.state == "Running" ? L("已連接") : status.state == "NeedsLogin" ? L("需要登入") : status.state)
-                        if status.state != "Running", let url = URL(string: status.login), !status.login.isEmpty { Button(L("在瀏覽器登入"), systemImage: "person.badge.key") { openURL(url) } }
-                        ForEach(status.ips, id: \.self) { Text($0).font(.footnote.monospaced()).textSelection(.enabled) }
+                        LabeledContent(L("狀態"), value: status.state == "running" ? L("已連接") : status.state == "needsLogin" ? L("需要登入") : status.state == "starting" ? L("正在連接") : status.state == "needsApproval" ? L("等待管理員批准") : status.state)
+                        if let text = status.error ?? status.login.error, !text.isEmpty { Text(text).font(.footnote).foregroundStyle(Theme.danger) }
+                        if status.state != "running", let url = status.login.url.flatMap(URL.init) { Button(L("在瀏覽器登入"), systemImage: "person.badge.key") { openURL(url) } }
+                        ForEach(status.own?.addrs ?? [], id: \.self) { Text($0).font(.footnote.monospaced()).textSelection(.enabled) }
                     } else if let problem { Text(problem).font(.footnote).foregroundStyle(Theme.danger) } else { ProgressView() }
                 }
-                if let devices = status?.devices, !devices.isEmpty {
+                if let devices = status?.peers, !devices.isEmpty {
                     Section(L("裝置")) {
-                        ForEach(Array(devices.enumerated()), id: \.offset) { _, device in
+                        ForEach(devices) { device in
                             HStack {
                                 Circle().fill(device.online ? Theme.success : Theme.secondary).frame(width: 6, height: 6)
-                                VStack(alignment: .leading) { Text(device.name); Text(device.ips.first ?? "").font(.caption.monospaced()).foregroundStyle(Theme.secondary) }
+                                VStack(alignment: .leading) { Text(device.name); Text(device.addrs.first ?? "").font(.caption.monospaced()).foregroundStyle(Theme.secondary) }
                                 Spacer()
-                                if device.exit { Tag(text: L("出口節點"), color: Theme.primary) }
+                                if device.exitOption { Tag(text: L("出口節點"), color: Theme.primary) }
                             }
-                            .contextMenu { ForEach(device.ips, id: \.self) { ip in Button(ip, systemImage: "doc.on.doc") { copy(ip) } } }
+                            .contextMenu { ForEach(device.addrs, id: \.self) { ip in Button(ip, systemImage: "doc.on.doc") { copy(ip) } } }
                         }
                     }
                 }
@@ -292,7 +293,7 @@ struct TailscaleView: View {
                     LabeledContent(L("這部手機的名稱")) { TextField("verge-iphone", text: $draft.hostname).multilineTextAlignment(.trailing) }
                     LabeledContent(L("出口節點 IP")) { TextField("100.64.0.1", text: $draft.exitNode).multilineTextAlignment(.trailing) }
                     TextField(L("子網，例如 192.168.1.0/24"), text: $subnets, axis: .vertical)
-                } header: { Text(L("選項")) } footer: { Text(L("子網由 Tailscale 裡的裝置分享，可以不填。出口節點設定後，可以把 Verge-Tailscale 當成一般節點使用。")) }
+                } header: { Text(L("選項")) } footer: { Text(L("子網由 Tailscale 裡的裝置分享，可以不填。出口節點設定後，可以在規則和代理組使用 TAILSCALE。")) }
                 .textInputAutocapitalization(.never).autocorrectionDisabled()
             }
         }
@@ -320,7 +321,6 @@ struct TailscaleView: View {
 // MARK: Lists
 
 struct ListsView: View {
-    private static let names = ["geoip.metadb", "geosite.dat"]
     private static let key = "listsUpdated-" + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     @Environment(Store.self) private var store
     // A new version of the app brings its own lists.
@@ -334,7 +334,7 @@ struct ListsView: View {
                 LabeledContent(L("上次更新"), value: updated > 0 ? Date(timeIntervalSince1970: updated).formatted(date: .numeric, time: .shortened) : L("隨 App 附帶"))
                 Button { Task { await update() } } label: { HStack { Text(L("立即更新")); Spacer(); if busy { ProgressView() } else if done { Image(systemName: "checkmark").foregroundStyle(Theme.success) } } }
                     .disabled(busy || !store.isOnline)
-            } footer: { Text(store.isOnline ? L("GEOIP 和 GEOSITE 規則用的國家與網站清單，來自 MetaCubeX/meta-rules-dat，約 10 MB。") : L("先到概覽連接 VPN。")) }
+            } footer: { Text(store.isOnline ? L("GEOIP 和 GEOSITE 規則用的國家與網站清單，來自 MetaCubeX/meta-rules-dat。") : L("先到概覽連接 VPN。")) }
         }
         .settings(L("地理資料庫"))
     }
@@ -343,12 +343,7 @@ struct ListsView: View {
         (busy, done) = (true, false)
         defer { busy = false }
         do {
-            for name in Self.names {
-                let (file, response) = try await URLSession.shared.download(from: URL(string: "https://github.com/MetaCubeX/meta-rules-dat/releases/download/latest/\(name)")!)
-                defer { try? FileManager.default.removeItem(at: file) }
-                guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw EngineError(message: L("下載失敗，請稍後再試")) }
-                try await store.api.upload(file, as: name)
-            }
+            try await store.api.updateLists()
             updated = Date.now.timeIntervalSince1970
             done = true
         } catch { store.problem = error.localizedDescription }

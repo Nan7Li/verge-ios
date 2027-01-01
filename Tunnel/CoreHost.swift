@@ -6,7 +6,7 @@ actor CoreHost {
     let client = CoreClient()
     let automation: Automation
     private let home: URL, port: Int, secret: String
-    private var loaded = false
+    private var loaded = false, capturing = false
     private var gate: Gate?
     private var saved: URL { home.appending(path: "config.json") }
     private var running: URL { home.appending(path: "running.json") }
@@ -57,7 +57,19 @@ actor CoreHost {
 
     private func answer(_ method: String, _ params: [String: Any]) async throws -> Any {
         switch method {
-        case "verge.state": return ["loaded": loaded]
+        case "verge.state": return ["loaded": loaded, "capturing": capturing]
+        case "verge.capture":
+            let on = params["on"] as? Bool ?? false
+            try await client.call("config.patch", ["options": ["mitmCapture": on]])
+            capturing = on
+            return [:] as [String: Any]
+        case "verge.certificate":
+            func pem(_ answer: Any) -> String? { ((answer as? [String: Any])?["certificate"] as? [String: Any])?["pem"] as? String }
+            var text = pem(try await client.call("mitm.certificate"))
+            if text == nil { text = pem(try await client.call("mitm.generateCertificate")) }
+            guard let der = text.flatMap({ Data(base64Encoded: $0.split(whereSeparator: \.isNewline).filter { !$0.hasPrefix("-") }.joined()) }) else { throw CoreSession.Failure(message: "no certificate") }
+            gate?.certificate = der
+            return ["path": Gate.certificatePath]
         case "verge.load", "verge.save":
             guard let text = params["config"] as? String else { throw CoreSession.Failure(message: "no configuration") }
             let data = Data(text.utf8)
@@ -79,13 +91,15 @@ actor CoreHost {
         guard let config = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw CoreSession.Failure(message: "the configuration is not an object") }
         let before = try? Data(contentsOf: running)
         try JSONSerialization.data(withJSONObject: Self.clean(config)).write(to: running, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-        var whole: [String: Any] = ["path": running.path, "host": host]
+        var whole: [String: Any] = ["path": running.path, "host": host, "options": ["mitmCapture": capturing]]
         var kept = selection
         if kept == nil, loaded { kept = ((try? await client.call("config.general")) as? [String: Any])?["selections"] as? [String: String] }
         if let kept { whole["selection"] = kept }
         do {
             try await client.call("config.apply", ["source": ["whole": whole]])
             loaded = true
+            // Scripts that modules name by address are downloaded beside the traffic.
+            if let mitm = config["mitm"] as? [String: Any], (mitm["modules"] as? [Any])?.isEmpty == false { Task { [client] in _ = try? await client.call("mitm.fetchModule") } }
         } catch {
             // A refused configuration leaves the core with none, so the one before comes back.
             if loaded, let before, (try? before.write(to: running, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])) != nil {

@@ -7,6 +7,10 @@ final class Gate: @unchecked Sendable {
     /// Answers the methods that begin with `verge.`.
     typealias Own = @Sendable (_ method: String, _ params: [String: Any]) async throws -> Any
     private static let limit = 32 << 20
+    static let certificatePath = "/Verge.cer"
+    /// Safari gets it without the secret: it is public, the key never leaves the core.
+    var certificate: Data? { get { queue.sync { file } } set { queue.sync { file = newValue } } }
+    private var file: Data?
     private let listener: NWListener
     private let queue = DispatchQueue(label: "verge.gate")
     private let secret: String
@@ -51,6 +55,7 @@ final class Gate: @unchecked Sendable {
         private unowned let gate: Gate
         private var buffer = Data()
         private var session: CoreSession?
+        private var answered = false
 
         init(_ connection: NWConnection, _ gate: Gate) { self.connection = connection; self.gate = gate }
 
@@ -90,6 +95,13 @@ final class Gate: @unchecked Sendable {
 
         private func take(_ line: Data) -> Bool {
             guard let session else {
+                if let file = gate.file, line.starts(with: Data("GET \(Gate.certificatePath) ".utf8)) {
+                    let head = "HTTP/1.1 200 OK\r\nContent-Type: application/x-x509-ca-cert\r\nContent-Length: \(file.count)\r\nConnection: close\r\n\r\n"
+                    answered = true
+                    connection.send(content: Data(head.utf8) + file, contentContext: .finalMessage, completion: .contentProcessed { [weak self] _ in self?.end() })
+                    return true
+                }
+                if answered { return true } // the rest of Safari's request
                 let right = Data(gate.secret.utf8)
                 guard line.count == right.count, zip(line, right).reduce(0, { $0 | ($1.0 ^ $1.1) }) == 0 else { return false }
                 session = CoreSession { [weak self] message in self?.reply(message) }

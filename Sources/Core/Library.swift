@@ -210,7 +210,7 @@ final class Library {
         return try await engine.compile(.init(
             source: source(id), name: profile.name, id: id.uuidString,
             pipelines: layers.filter(\.overrideOn).map(\.override), scripts: layers.filter(\.scriptOn).map(\.script), pins: profile.pins,
-            sets: sets.filter(\.on), dns: settings?.usedDNS, tailscale: settings?.usedTailscale), keep: settings?.keep ?? "{}")
+            sets: sets.filter(\.on), dns: settings?.usedDNS, tailscale: settings?.usedTailscale, mitm: settings?.mitm), keep: settings?.keep ?? "{}")
     }
 
     // MARK: Download

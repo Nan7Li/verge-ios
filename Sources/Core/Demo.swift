@@ -81,13 +81,28 @@ actor Demo: Controlling {
     func setAutomation(_ automation: Automation) {}
     func revert(_ event: String) { for index in events.indices where events[index].id == event { events[index].reverted = true } }
     func tailscale() -> TailscaleStatus {
-        TailscaleStatus(state: "Running", login: "", ips: ["100.101.102.103"], devices: [.init(name: "macbook", ips: ["100.64.0.2"], online: true, exit: false), .init(name: "home-server", ips: ["100.64.0.3"], online: true, exit: true)])
+        func device(_ name: String, _ address: String, exit: Bool = false) -> TailscaleStatus.Device { .init(id: name, name: name, addrs: [address], online: true, exitOption: exit) }
+        return TailscaleStatus(state: "running", login: .init(state: "idle"), own: device("verge-iphone", "100.101.102.103"), peers: [device("macbook", "100.64.0.2"), device("home-server", "100.64.0.3", exit: true)])
     }
-    func upload(_ file: URL, as list: String) {}
-    private var capturing: CaptureOptions?
-    func capture() -> CaptureStatus { CaptureStatus(running: capturing != nil, all: capturing?.all, hosts: capturing?.hosts, blockQUIC: capturing?.blockQUIC) }
-    func startCapture(_ options: CaptureOptions) { capturing = options }
-    func stopCapture() { capturing = nil }
+    func updateLists() {}
+    private var capturing = true
+    func isCapturing() -> Bool { capturing }
+    func setCapturing(_ on: Bool) { capturing = on }
+    func flows() -> [Flow] {
+        [Flow(id: 2, method: "GET", url: "https://api.example.com/v1/feed?page=1", host: "api.example.com", path: "/v1/feed?page=1", status: 200, duration: 86, reqSize: 0, resSize: 18_240, rewritten: true),
+         Flow(id: 1, method: "POST", url: "https://www.example.com/login", host: "www.example.com", path: "/login", status: 302, duration: 141, reqSize: 320, resSize: 0)]
+    }
+    func detail(_ id: Int) -> FlowDetail? {
+        FlowDetail(proto: "HTTP/2.0", requestHeaders: ["Accept": ["application/json"]], responseHeaders: ["Content-Type": ["application/json"]], actions: id == 2 ? [.init(kind: "body-rewrite", module: "No ads")] : [])
+    }
+    func body(_ id: Int, response: Bool) -> FlowBody? { response ? FlowBody(data: Data(#"{"items":[1,2,3]}"#.utf8).base64EncodedString()) : nil }
+    func certificate() throws -> URL { throw ControllerError.badAddress }
+    func read(module: Mitm.Module) -> ModuleInfo { ModuleInfo(format: "surge", meta: .init(name: module.name), arguments: [], issues: [:], ignored: [], rules: []) }
+    func moduleStates() -> [ModuleState] { [] }
+    nonisolated func queries() -> AsyncThrowingStream<DNSEntry, Error> {
+        let names = ["www.youtube.com", "api.github.com", "claude.ai", "www.bilibili.com"]
+        return every { DNSEntry(domain: names[$0 % 4], type: $0 % 3 == 0 ? "AAAA" : "A", upstream: "https://223.5.5.5/dns-query", cached: $0 % 5 == 0, answers: ["198.18.0.\($0 % 200 + 1)"], rcode: "NOERROR", delay: 8 + $0 % 30, time: 0) }
+    }
     private func isClosed(_ id: String) -> Bool { closedIDs.contains(id) }
 
     private static func wave(_ tick: Int) -> Traffic {

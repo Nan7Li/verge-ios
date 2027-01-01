@@ -40,11 +40,19 @@ protocol Controlling: Sendable {
     func setAutomation(_ automation: Automation) async throws
     func revert(_ event: String) async throws
     func tailscale() async throws -> TailscaleStatus
-    /// Replaces the country or the site list.
-    func upload(_ file: URL, as list: String) async throws
-    func capture() async throws -> CaptureStatus
-    func startCapture(_ options: CaptureOptions) async throws
-    func stopCapture() async throws
+    /// Makes the core download the country, network and site lists again.
+    func updateLists() async throws
+    /// Whether requests are kept for looking at. Reading them needs `Mitm.on`.
+    func isCapturing() async throws -> Bool
+    func setCapturing(_ on: Bool) async throws
+    func flows() async throws -> [Flow]
+    func detail(_ id: Int) async throws -> FlowDetail?
+    func body(_ id: Int, response: Bool) async throws -> FlowBody?
+    /// Where Safari finds the certificate; it is made the first time.
+    func certificate() async throws -> URL
+    func read(module: Mitm.Module) async throws -> ModuleInfo
+    func moduleStates() async throws -> [ModuleState]
+    func queries() -> AsyncThrowingStream<DNSEntry, Error>
     func traffic() -> AsyncThrowingStream<Traffic, Error>
     func memory() -> AsyncThrowingStream<Memory, Error>
     func connections(every seconds: Int) -> AsyncThrowingStream<ConnectionSnapshot, Error>
@@ -66,12 +74,17 @@ enum ConfigChange: Equatable, Sendable {
 struct Controller: Controlling {
     let base: URL
     let secret: String
+    private let server: Server
+    private let link: Link
+    private var port: Int { server.port }
     private let session: URLSession
 
     init(_ server: Server) throws {
         guard let url = server.url else { throw ControllerError.badAddress }
         base = url
         secret = server.secret
+        self.server = server
+        link = Link(port: server.port + 1, secret: server.secret)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8
         configuration.waitsForConnectivity = false
@@ -174,11 +187,11 @@ struct Controller: Controlling {
 
     func isLoaded() async throws -> Bool {
         struct Reply: Decodable { var loaded: Bool }
-        return try await get("/verge/config", as: Reply.self).loaded
+        return try await link.call("verge.state", timeout: 5, as: Reply.self).loaded
     }
-    func save(_ payload: String) async throws { try await run("/verge/config?run=false", method: "PUT", body: Data(payload.utf8)) }
+    func save(_ payload: String) async throws { try await link.call("verge.save", ["config": payload]) as Data }
     /// Loading can download node lists and rule sets first.
-    func load(_ payload: String) async throws { try await run("/verge/config", method: "PUT", body: Data(payload.utf8), timeout: 120) }
+    func load(_ payload: String) async throws { try await link.call("verge.load", ["config": payload], timeout: 120) as Data }
 
     func resolve(_ name: String) async throws -> [String] {
         struct Reply: Decodable { struct Answer: Decodable { var data: String }; var Answer: [Answer]? }
@@ -186,32 +199,45 @@ struct Controller: Controlling {
     }
 
     func fetch(_ url: String, via node: String) async throws -> Fetched {
-        var request = try request("/verge/fetch?via=\(Self.encode(node))&url=\(Self.encode(url))")
-        request.timeoutInterval = 15
-        let (status, data) = try await send(request)
-        guard status == 200 else { throw ControllerError.refused(status, message(data)) }
-        do { return try JSONDecoder().decode(Fetched.self, from: data) } catch { throw ControllerError.notMihomo }
+        struct Reply: Decodable { var body: String; var delay: Int; var error: String? }
+        let reply = try await link.call("probe.outboundIp", ["proxy": node, "urls": [url], "timeout": 10_000], as: Reply.self)
+        if let error = reply.error { throw ControllerError.refused(400, error) }
+        return Fetched(status: 200, ms: reply.delay, body: reply.body)
     }
-    func automation() async throws -> AutomationStatus { try await get("/verge/automation") }
-    func setAutomation(_ automation: Automation) async throws { try await run("/verge/automation", method: "PUT", body: JSONEncoder().encode(automation)) }
-    func revert(_ event: String) async throws { try await run("/verge/automation/\(Self.encode(event))/revert", method: "POST") }
-    func tailscale() async throws -> TailscaleStatus {
-        var request = try request("/verge/tailscale")
-        request.timeoutInterval = 25
-        let (status, data) = try await send(request)
-        guard status == 200 else { throw ControllerError.refused(status, message(data)) }
-        do { return try JSONDecoder().decode(TailscaleStatus.self, from: data) } catch { throw ControllerError.notMihomo }
+    private static func object<T: Encodable>(_ value: T) throws -> [String: Any] { try JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? [String: Any] ?? [:] }
+    func automation() async throws -> AutomationStatus { try await link.call("verge.automation") }
+    func setAutomation(_ automation: Automation) async throws { try await link.call("verge.setAutomation", Self.object(automation)) as Data }
+    func revert(_ event: String) async throws { try await link.call("verge.revert", ["id": event]) as Data }
+    func tailscale() async throws -> TailscaleStatus { try await link.call("mesh.status", ["network": "tailscale"]) }
+    func updateLists() async throws { try await run("/configs/geo", method: "POST", timeout: 180) }
+    func isCapturing() async throws -> Bool {
+        struct Reply: Decodable { var capturing: Bool }
+        return try await link.call("verge.state", timeout: 5, as: Reply.self).capturing
     }
-    func upload(_ file: URL, as list: String) async throws {
-        var request = try request("/verge/lists/\(Self.encode(list))", method: "PUT")
-        request.timeoutInterval = 120
-        let (data, response) = try await session.upload(for: request, fromFile: file)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(status) else { throw ControllerError.refused(status, message(data)) }
+    func setCapturing(_ on: Bool) async throws { try await link.call("verge.capture", ["on": on]) as Data }
+    func flows() async throws -> [Flow] {
+        struct Reply: Decodable { var exchanges: [Flow] }
+        return try await link.call("mitm.query", ["limit": 250], as: Reply.self).exchanges
     }
-    func capture() async throws -> CaptureStatus { try await get("/verge/capture") }
-    func startCapture(_ options: CaptureOptions) async throws { try await run("/verge/capture", method: "PUT", body: JSONEncoder().encode(options), timeout: 60) }
-    func stopCapture() async throws { try await run("/verge/capture", method: "DELETE", timeout: 60) }
+    func detail(_ id: Int) async throws -> FlowDetail? {
+        struct Reply: Decodable { var result: FlowDetail? }
+        return try await link.call("mitm.exchange", ["id": id], as: Reply.self).result
+    }
+    func body(_ id: Int, response: Bool) async throws -> FlowBody? {
+        struct Reply: Decodable { var result: FlowBody? }
+        return try await link.call("mitm.body", ["id": id, "response": response, "length": 256 << 10], as: Reply.self).result
+    }
+    func certificate() async throws -> URL {
+        struct Reply: Decodable { var path: String }
+        let path = try await link.call("verge.certificate", as: Reply.self).path
+        return URL(string: "http://127.0.0.1:\(port + 1)\(path)")!
+    }
+    func read(module: Mitm.Module) async throws -> ModuleInfo { try await link.call("mitm.readModule", ["text": module.text, "arguments": module.arguments]) }
+    func moduleStates() async throws -> [ModuleState] {
+        struct Reply: Decodable { var modules: [ModuleState] }
+        return try await link.call("mitm.moduleStatus", as: Reply.self).modules
+    }
+    func queries() -> AsyncThrowingStream<DNSEntry, Error> { Link.stream(server, "dns.watch") }
 
     func traffic() -> AsyncThrowingStream<Traffic, Error> { stream("/traffic") }
     func memory() -> AsyncThrowingStream<Memory, Error> { stream("/memory") }

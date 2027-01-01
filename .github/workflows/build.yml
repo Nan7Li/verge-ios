@@ -1,7 +1,7 @@
 name: Build
 on:
   push:
-    branches: [main]
+    branches: [main, core]
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
@@ -15,37 +15,29 @@ concurrency:
   group: build-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # Takes about a quarter of an hour, but only when the version of the core changes.
+  core:
+    strategy: {fail-fast: false, matrix: {target: [host, ios]}}
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with: {path: build/core, key: "concord-${{ matrix.target }}-${{ hashFiles('tools/concord.sh') }}"}
+      - run: bash tools/concord.sh ${{ matrix.target }}
   test:
-    strategy: {fail-fast: false, matrix: {test: [live, memory, capture, features]}}
+    needs: core
+    strategy: {fail-fast: false, matrix: {test: [host-test, live-test, bench]}}
     runs-on: macos-26
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Every text has its translations
-        if: matrix.test == 'live'
+        if: matrix.test == 'live-test'
         run: node tools/strings.mjs --check && node --test tools/engine-test.mjs
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26"
-          cache-dependency-path: tools/core.sh
-      - if: matrix.test != 'live'
-        run: bash tools/core.sh host
-      - name: Test
-        run: bash tools/${{ matrix.test }}-test.sh
-  tunnel:
-    runs-on: macos-26
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26"
-          cache-dependency-path: tools/core.sh
-      - run: VERGE_TAGS=verge_probe bash tools/core.sh host
-      - name: The compact site lists answer as the original ones
-        run: cd build/mihomo && GEOSITE=$GITHUB_WORKSPACE/build/core/geosite.dat go test -run Verge ./component/geodata/router
-      - name: Memory and speed through a tunnel
-        run: bash tools/bench.sh
+      - uses: actions/cache@v4
+        with: {path: build/core, key: "concord-host-${{ hashFiles('tools/concord.sh') }}"}
+      - run: bash tools/${{ matrix.test }}.sh
   pages:
     runs-on: macos-26
     timeout-minutes: 15
@@ -54,18 +46,17 @@ jobs:
       - name: Every page opens
         run: bash tools/pages-test.sh
   ipa:
+    needs: core
     runs-on: macos-26
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-go@v5
-        with:
-          go-version: "1.26"
-          cache-dependency-path: tools/core.sh
+      - uses: actions/cache@v4
+        with: {path: build/core, key: "concord-ios-${{ hashFiles('tools/concord.sh') }}"}
       - name: Build the core
         run: |
           brew install xcodegen > /dev/null & tool=$!
-          bash tools/core.sh ios
+          bash tools/concord.sh ios
           wait $tool
       - name: Build unsigned app
         run: |

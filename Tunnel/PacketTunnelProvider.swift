@@ -8,36 +8,41 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
     private let queue = DispatchQueue(label: "verge.tunnel")
     private var pressure: DispatchSourceMemoryPressure?
     private var network: String?
+    private var host: CoreHost?
 
     override func startTunnel(options: [String: NSObject]?) async throws {
         let values = (protocolConfiguration as? NETunnelProviderProtocol)?.providerConfiguration
         guard let port = values?["port"] as? Int, let secret = values?["secret"] as? String else { throw Failure(message: "no configuration") }
+        // Once the tunnel is up, the system's resolver is the tunnel's own.
+        let dns = Self.resolvers()
         try await setTunnelNetworkSettings(Self.settings)
 
         let home = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appending(path: "core")
         try prepare(home)
         // The app sends the configuration right after it started the tunnel; the system's own switch uses the saved one.
-        let fresh: Int32 = options?["app"] == nil ? 0 : 1
-        if let error = home.path.withMutableCString({ home in secret.withMutableCString { VergeStart(home, Int32(port), $0, fresh) } }) {
-            defer { free(error) }
-            let message = String(cString: error)
-            Logger().error("start: \(message, privacy: .public)")
-            throw Failure(message: message)
+        guard let tunnel = Self.descriptor() else { throw Failure(message: "no tunnel descriptor") }
+        let host = CoreHost(home: home, port: port, secret: secret)
+        do { try await host.start(fresh: options?["app"] != nil, dns: dns, tunnel: tunnel) } catch {
+            Logger().error("start: \(error.localizedDescription, privacy: .public)")
+            throw Failure(message: error.localizedDescription)
         }
+        self.host = host
         watch()
     }
 
     override func stopTunnel(with reason: NEProviderStopReason) async {
         monitor.cancel()
         pressure?.cancel()
-        VergeStop()
+        await host?.stop()
+        // The core runs once per process, so the next tunnel needs a new one.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.5) { exit(0) }
     }
 
-    override func sleep() async { VergeTrim() }
+    override func sleep() async { await host?.sleep() }
 
     private static var settings: NEPacketTunnelNetworkSettings {
         let settings = NEPacketTunnelNetworkSettings(tunnelRemoteAddress: "127.0.0.1")
-        // The same addresses as in Go/main.go.
+        // The same addresses as in CoreHost.
         settings.ipv4Settings = NEIPv4Settings(addresses: ["172.19.0.1"], subnetMasks: ["255.255.255.252"])
         settings.ipv4Settings?.includedRoutes = [.default()]
         // IPv6 always goes into the tunnel, or it would go around the proxy.
@@ -76,26 +81,58 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
         monitor.pathUpdateHandler = { [weak self] path in
             guard let self, path.status == .satisfied else { return }
             // The tunnel is one of the interfaces; only the one below it matters.
-            let below = path.availableInterfaces.first { $0.type != .other }
-            if let below { VergeNetworkIs(below.type == .wifi ? 1 : below.type == .cellular ? 2 : 0) }
-            let name = below.map { "\($0.name) \(path.gateways)" }
-            guard let name, name != self.network else { return }
-            if self.network != nil { VergeNetworkChanged() }
-            self.network = name
+            guard let below = path.availableInterfaces.first(where: { $0.type != .other }), let host else { return }
+            let name = "\(below.name) \(path.gateways)", changed = network != nil && network != name
+            network = name
+            let kind = below.type == .wifi ? "wifi" : below.type == .cellular ? "cellular" : ""
+            Task {
+                await host.automation.networkIs(kind)
+                if changed { await host.networkChanged(interface: below.name, dns: Self.resolvers()) }
+            }
         }
         monitor.start(queue: queue)
-        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: queue)
-        pressure.setEventHandler { VergeTrim() }
+        let pressure = DispatchSource.makeMemoryPressureSource(eventMask: .all, queue: queue)
+        pressure.setEventHandler { [weak pressure] in
+            guard let level = pressure?.data else { return }
+            concord_memory_pressure(level.contains(.critical) ? 2 : level.contains(.warning) ? 1 : 0)
+        }
         pressure.resume()
         self.pressure = pressure
     }
 
-    private struct Failure: LocalizedError { var message: String; var errorDescription: String? { message } }
-}
-
-private extension String {
-    func withMutableCString<T>(_ body: (UnsafeMutablePointer<CChar>) -> T) -> T {
-        var copy = Array(utf8CString)
-        return copy.withUnsafeMutableBufferPointer { body($0.baseAddress!) }
+    /// The system does not hand out the tunnel's descriptor, so it is looked for among the open ones.
+    private static func descriptor() -> Int32? {
+        var name = [CChar](repeating: 0, count: Int(IFNAMSIZ))
+        for number: Int32 in 0...1024 {
+            var length = socklen_t(name.count)
+            // SYSPROTO_CONTROL and UTUN_OPT_IFNAME
+            if getsockopt(number, 2, 2, &name, &length) == 0, String(cString: name).hasPrefix("utun") {
+                let copy = dup(number) // the core closes its own
+                return copy < 0 ? nil : copy
+            }
+        }
+        return nil
     }
+
+    /// The DNS servers of the network below, for what a configuration sends to `system`.
+    private static func resolvers() -> [String] {
+        var state = __res_9_state()
+        guard res_9_ninit(&state) == 0 else { return [] }
+        defer { res_9_ndestroy(&state) }
+        var servers = [res_9_sockaddr_union](repeating: .init(), count: Int(MAXNS))
+        let count = Int(res_9_getservers(&state, &servers, MAXNS))
+        let found = servers.prefix(count).compactMap { server -> String? in
+            var server = server, host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            let size = socklen_t(server.sin.sin_len)
+            let failed = withUnsafePointer(to: &server) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getnameinfo($0, size, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) } }
+            let text = String(cString: host)
+            guard failed == 0, text != CoreHost.addresses.dns else { return nil }
+            guard text.contains(":") else { return text + ":53" }
+            let scope = server.sin6.sin6_scope_id
+            return "[\(text.prefix { $0 != "%" })\(scope == 0 ? "" : "%\(scope)")]:53"
+        }
+        return found.isEmpty ? ["223.5.5.5:53"] : found
+    }
+
+    private struct Failure: LocalizedError { var message: String; var errorDescription: String? { message } }
 }

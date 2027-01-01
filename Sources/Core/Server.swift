@@ -8,7 +8,7 @@ struct Server: Codable, Equatable, Sendable {
 
     var url: URL? { URL(string: "http://\(host):\(port)") }
 
-    /// Other apps can reach the loopback too, so the port is random and every request needs the secret.
+    /// The port after this one belongs to the core's own sessions. Other apps can reach the loopback too, so the port is random and every request needs the secret.
     static func random() -> Server {
         Server(port: .random(in: 20_000...59_999), secret: (0..<4).map { _ in String(UInt64.random(in: .min ... .max), radix: 36) }.joined())
     }
@@ -35,6 +35,7 @@ struct CoreSettings: Codable, Equatable, Sendable {
     var dnsOn: Bool?
     var tailscale: Tailscale?
     var tailscaleOn: Bool?
+    var mitm: Mitm?
 
     var usedDNS: DNS? { dnsOn == true ? dns.flatMap { $0.servers.isEmpty ? nil : $0 } : nil }
     var usedTailscale: Tailscale? { tailscaleOn == true ? tailscale ?? .init() : nil }

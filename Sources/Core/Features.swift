@@ -83,26 +83,11 @@ struct AutomationStatus: Decodable, Equatable, Sendable {
 }
 
 struct TailscaleStatus: Decodable, Equatable, Sendable {
-    struct Device: Decodable, Equatable, Sendable { var name: String; var ips: [String]; var online: Bool; var exit: Bool }
+    struct Login: Decodable, Equatable, Sendable { var state: String; var url: String?; var error: String? }
+    struct Device: Decodable, Equatable, Identifiable, Sendable { var id: String; var name: String; var addrs: [String]; var online: Bool; var exitOption: Bool }
     var state: String
-    var login: String
-    var ips: [String]
-    var devices: [Device]
-}
-
-struct CaptureOptions: Codable, Equatable, Sendable {
-    /// Every HTTPS connection except `hosts`; otherwise only `hosts`.
-    var all = false
-    var hosts: [String] = []
-    var blockQUIC = true
-}
-
-struct CaptureStatus: Decodable, Equatable, Sendable {
-    var running: Bool
-    var all: Bool?
-    var hosts: [String]?
-    var blockQUIC: Bool?
-    var api: String?
-    var token: String?
-    var certificate: String?
+    var login: Login
+    var error: String?
+    var own: Device?
+    var peers: [Device]
 }

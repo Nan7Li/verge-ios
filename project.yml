@@ -15,7 +15,7 @@ targets:
         CFBundleDisplayName: Verge
         CFBundleDevelopmentRegion: zh-Hant
         CFBundleLocalizations: [zh-Hant, zh-Hans, en]
-        CFBundleShortVersionString: "0.3.1"
+        CFBundleShortVersionString: "0.4.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true
@@ -41,7 +41,7 @@ targets:
     platform: iOS
     sources:
       - path: Tunnel
-        excludes: [Go, "*.entitlements"]
+        excludes: ["*.entitlements"]
       - path: build/core/geoip.metadb
         buildPhase: resources
       - path: build/core/geosite.dat
@@ -50,7 +50,7 @@ targets:
       path: Generated/Tunnel.plist
       properties:
         CFBundleDisplayName: Verge
-        CFBundleShortVersionString: "0.3.1"
+        CFBundleShortVersionString: "0.4.0"
         CFBundleVersion: "1"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel
@@ -64,6 +64,6 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.nan7li.verge.tunnel
         SWIFT_VERSION: "5.0"
         TARGETED_DEVICE_FAMILY: "1"
-        SWIFT_OBJC_BRIDGING_HEADER: Tunnel/Bridge.h
+        SWIFT_OBJC_BRIDGING_HEADER: Tunnel/Concord.h
         CODE_SIGN_ENTITLEMENTS: Tunnel/Verge.entitlements
-        "OTHER_LDFLAGS[sdk=iphoneos*]": ["$(SRCROOT)/build/core/libverge.a", "-framework", "CoreFoundation"]
+        "OTHER_LDFLAGS[sdk=iphoneos*]": ["$(SRCROOT)/build/core/libconcord-ios.a", "-lc++", "-framework", "SystemConfiguration"]

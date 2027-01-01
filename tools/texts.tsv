@@ -239,27 +239,22 @@ VPN 沒有啟動成功：{0}	VPN 没有启动成功：{0}	The VPN did not start:
 App 關閉時也會運作。目前節點連不上時，會測試同組其他節點，換到最快的一個。檢查越頻繁越耗電。	App 关闭时也会运作。当前节点连不上时，会测试同组其他节点，换到最快的一个。检查越频繁越耗电。	Works while the app is closed. When the current node stops answering, other nodes of the group are tested and the fastest is used. Frequent checks use more battery.
 Cloudflare 節點	Cloudflare 节点	Cloudflare edge
 DNS 伺服器	DNS 服务器	DNS servers
-GEOIP 和 GEOSITE 規則用的國家與網站清單，來自 MetaCubeX/meta-rules-dat，約 10 MB。	GEOIP 和 GEOSITE 规则用的国家与网站清单，来自 MetaCubeX/meta-rules-dat，约 10 MB。	The country and site lists for GEOIP and GEOSITE rules, from MetaCubeX/meta-rules-dat, about 10 MB.
 QUIC 無法解密，阻擋後 App 會改用可以解密的連線。	QUIC 无法解密，阻挡后 App 会改用可以解密的连接。	QUIC cannot be decrypted. When it is blocked, apps fall back to connections that can.
 iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一邊連到 Tailscale 裡的裝置，不需要官方 App。	iPhone 同时只能开一个 VPN。用这个功能，可以一边用代理，一边连到 Tailscale 里的设备，不需要官方 App。	An iPhone runs one VPN at a time. This reaches your Tailscale devices while the proxy is on, without the official app.
 {0} 分鐘	{0} 分钟	{0} min
 {0} 秒	{0} 秒	{0} s
-一行一個。example.com 只含它自己，*.example.com 包含子域名。	一行一个。example.com 只含它自己，*.example.com 包含子域名。	One per line. example.com is only itself, *.example.com includes its subdomains.
 一行一個名稱，大小寫要一樣。連上這些 Wi-Fi 時系統會斷開 VPN，離開後重新連接。需要在概覽開啟「自動連接」。	一行一个名称，大小写要一样。连上这些 Wi-Fi 时系统会断开 VPN，离开后重新连接。需要在概览开启“自动连接”。	One name per line, with the same capitals. The system disconnects the VPN on these networks and connects again elsewhere. Needs “Connect automatically” on the overview.
 上次更新	上次更新	Last updated
 下載失敗，請稍後再試	下载失败，请稍后再试	The download failed. Try again later.
 下載證書	下载证书	Download certificate
-不抓的網站	不抓的网站	Sites to leave alone
 不變	不变	No change
 中國大陸 IP	中国大陆 IP	Mainland China IPs
 中國大陸網站	中国大陆网站	Mainland China sites
-中止這個請求	中止这个请求	Abort this request
 代理組	代理组	Proxy group
 位置	位置	Location
 使用中	使用中	In use
 使用自己的 DNS	使用自己的 DNS	Use my own DNS
 信任的 Wi-Fi	信任的 Wi-Fi	Trusted Wi-Fi
-修改規則與斷點	修改规则与断点	Rewrite rules and breakpoints
 備份已儲存	备份已保存	Backup saved
 備份與還原	备份与还原	Back up and restore
 先到概覽連接 VPN。	先到概览连接 VPN。	Connect the VPN on the overview first.
@@ -279,14 +274,10 @@ iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一
 匯出備份	导出备份	Export backup
 區域網端口	局域网端口	LAN port
 取代訂閱裡的 DNS 伺服器。一行一個，例如 https://dns.alidns.com/dns-query 或 tls://1.1.1.1。預設用虛擬 IP，按域名分流更準。	取代订阅里的 DNS 服务器。一行一个，例如 https://dns.alidns.com/dns-query 或 tls://1.1.1.1。默认用虚拟 IP，按域名分流更准。	Replaces the DNS servers of the subscription. One per line, such as https://dns.alidns.com/dns-query or tls://1.1.1.1. Fake IPs are the default and make domain rules more exact.
-只抓這些網站	只抓这些网站	Only these sites
 回應	响应	Response
-回應在斷點等待	响应在断点等待	A response waits at a breakpoint
 在瀏覽器登入	在浏览器登录	Sign in with the browser
 地理資料庫	地理数据库	Geo data
-子網由 Tailscale 裡的裝置分享，可以不填。出口節點設定後，可以把 Verge-Tailscale 當成一般節點使用。	子网由 Tailscale 里的设备共享，可以不填。出口节点设置后，可以把 Verge-Tailscale 当成普通节点使用。	Subnets are shared by devices in Tailscale and optional. With an exit node, Verge-Tailscale can be used like any other node.
 子網，例如 192.168.1.0/24	子网，例如 192.168.1.0/24	Subnets, such as 192.168.1.0/24
-安裝與信任證書	安装与信任证书	Install and trust the certificate
 對所有配置有效，優先於訂閱自己的規則，排在上面的先比對。目標代理組不在某個配置裡時會略過。	对所有配置有效，优先于订阅自己的规则，排在上面的先匹配。目标代理组不在某个配置里时会跳过。	For every profile and before the subscription's own rules, from top to bottom. Skipped in profiles that do not have the target group.
 工具	工具	Tools
 已修改	已修改	Changed
@@ -294,17 +285,9 @@ iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一
 廣告	广告	Advertising
 強調色	强调色	Accent colour
 從備份還原	从备份还原	Restore from backup
-打開「設定」→「一般」→「VPN 與裝置管理」，安裝 Verge Tap 證書。	打开“设置”→“通用”→“VPN 与设备管理”，安装 Verge Tap 证书。	Open Settings → General → VPN & Device Management and install the Verge Tap certificate.
 抓包	抓包	Capture
-抓包需要規則模式。	抓包需要规则模式。	Capture needs rule mode.
-按下面的按鈕，在 Safari 允許下載描述檔。	按下面的按钮，在 Safari 允许下载描述文件。	Press the button below and allow the profile download in Safari.
 搜尋網址、方法或狀態碼	搜索网址、方法或状态码	Search address, method or status
-放行	放行	Continue
-新增斷點	新增断点	Add breakpoint
-新增規則組	新增规则组	Add rule group
-新的變數名稱	新的变量名称	Name of a new value
 斷開 VPN	断开 VPN	Disconnect VPN
-斷點	断点	Breakpoints
 方法	方法	Method
 日誌級別	日志级别	Log level
 智能故障轉移	智能故障转移	Smart failover
@@ -315,7 +298,6 @@ iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一
 檢查間隔	检查间隔	Check every
 沒有符合的請求	没有符合的请求	No matching requests
 狀態	状态	Status
-狀態碼	状态码	Status code
 玫瑰色	玫瑰色	Rose
 琥珀色	琥珀色	Amber
 用備份取代現在的所有配置？	用备份取代现在的所有配置？	Replace all current profiles with the backup?
@@ -324,7 +306,6 @@ iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一
 目錄	目录	Catalogue
 私有網絡	私有网络	Private networks
 端口只在「允許區域網連接」開啟時使用。	端口只在“允许局域网连接”开启时使用。	The port is only used while LAN connections are allowed.
-符合的請求會停下來，等你在抓包頁修改或放行。左滑刪除。	符合的请求会停下来，等你在抓包页修改或放行。左滑删除。	Matching requests stop until you change them or let them continue on the capture page. Swipe left to delete.
 節點故障時自動切換	节点故障时自动切换	Switch when a node fails
 紫色	紫色	Purple
 統一延遲	统一延迟	Unified delay
@@ -345,21 +326,14 @@ iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一
 裝置	设备	Devices
 複製為 cURL	复制为 cURL	Copy as cURL
 複製網址	复制网址	Copy address
-要抓的網站	要抓的网站	Sites to capture
 規則內容	规则内容	Rules
-規則裡用 {名稱} 引用。	规则里用 {名称} 引用。	Use {name} in a rule.
 規則集	规则集	Rule sets
 請求	请求	Request
-請求在斷點等待	请求在断点等待	A request waits at a breakpoint
-證書是這部手機自己產生的，私鑰不會離開手機。不再抓包時，建議到「VPN 與裝置管理」移除它。	证书是这部手机自己生成的，私钥不会离开手机。不再抓包时，建议到“VPN 与设备管理”移除它。	This phone made the certificate itself, and its private key never leaves the phone. When you no longer capture, remove it in VPN & Device Management.
-變數	变量	Values
 跟隨主要代理組	跟随主要代理组	Follow the main group
 跟隨訂閱	跟随订阅	As in the subscription
 返回真實 IP	返回真实 IP	Answer with real IPs
 這不是 Verge 的備份檔	这不是 Verge 的备份文件	This is not a backup from Verge
-這個內容不能修改，會照原樣傳送。	这个内容不能修改，会照原样发送。	This body cannot be changed and is sent as it is.
 這是二進位內容，不能顯示。	这是二进制内容，不能显示。	Binary content cannot be shown.
-這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge，抓包引擎是 verge-tap（MIT）。	这是非官方的 iOS 版本，界面设计和图标来自 zzzgydi/verge，抓包引擎是 verge-tap（MIT）。	An unofficial iOS version. Design and icon come from zzzgydi/verge; the capture engine is verge-tap (MIT).
 這部手機的名稱	这部手机的名称	Name of this phone
 連接 VPN	连接 VPN	Connect VPN
 連接後才能選代理組。	连接后才能选代理组。	Connect to choose a proxy group.
@@ -369,11 +343,59 @@ iPhone 同時只能開一個 VPN。用這個功能，可以一邊用代理，一
 還沒有加入規則集	还没有加入规则集	No rule sets yet
 還沒有抓到請求。打開要看的網站或 App 試試。	还没有抓到请求。打开要看的网站或 App 试试。	No requests yet. Open the site or app you want to see.
 開啟	开启	On
-開始後要安裝並信任證書，只需一次。銀行等 App 會檢查證書，抓包時可能連不上。抓到的內容可能有密碼，只留在這部手機。	开始后要安装并信任证书，只需一次。银行等 App 会检查证书，抓包时可能连不上。抓到的内容可能有密码，只留在这部手机。	After the start you install and trust a certificate, once. Banking and similar apps check certificates and may not connect during a capture. Captured content can hold passwords and stays on this phone.
 關閉	关闭	Off
 阻擋 QUIC	阻挡 QUIC	Block QUIC
-階段	阶段	Stage
 隨 App 附帶	随 App 附带	Came with the app
 需要登入	需要登录	Sign-in needed
 青色	青色	Teal
 類型	类型	Type
+先開啟 HTTPS 解密並安裝證書，才能看到內容。	先开启 HTTPS 解密并安装证书，才能看到内容。	Turn on HTTPS decryption and install the certificate to see contents.
+抓到的內容可能有密碼，只留在這部手機的記憶體，斷開 VPN 後就會消失。	抓到的内容可能有密码，只留在这部手机的内存，断开 VPN 后就会消失。	Captured contents may include passwords. They stay in this phone's memory and are gone when the VPN disconnects.
+修改	修改	Change
+伺服器回應 {0}。抓包開啟時，可以在列表看到內容。	服务器响应 {0}。抓包开启时，可以在列表看到内容。	The server answered {0}. While capturing, its contents appear in the list.
+HTTPS 解密	HTTPS 解密	HTTPS decryption
+抓包、模組和腳本都靠它讀取內容。銀行等 App 會檢查證書，解密時可能連不上，請只解密需要的網站。	抓包、模块和脚本都靠它读取内容。银行等 App 会检查证书，解密时可能连不上，请只解密需要的网站。	Capture, modules and scripts need it to read contents. Banking and similar apps check certificates and may fail, so decrypt only the sites you need.
+先連接 VPN，再按下面的按鈕，在 Safari 允許下載描述檔。	先连接 VPN，再按下面的按钮，在 Safari 允许下载描述文件。	Connect the VPN, tap the button below, and allow the profile download in Safari.
+打開「設定」→「一般」→「VPN 與裝置管理」，安裝剛下載的證書。	打开“设置”→“通用”→“VPN 与设备管理”，安装刚下载的证书。	Open Settings → General → VPN & Device Management and install the certificate.
+證書	证书	Certificate
+證書是這部手機自己產生的，私鑰不會離開手機。不再使用時，建議到「VPN 與裝置管理」移除它。	证书是这部手机自己生成的，私钥不会离开手机。不再使用时，建议到“VPN 与设备管理”移除它。	This phone made the certificate, and its key never leaves it. Remove it in VPN & Device Management when you no longer need it.
+只解密這些網站	只解密这些网站	Only these sites
+主機名	主机名	Host names
+不解密的主機名	不解密的主机名	Host names to leave alone
+要解密的主機名	要解密的主机名	Host names to decrypt
+一行一個。example.com 只含它自己，*.example.com 包含子域名。模組需要的主機名會自動加入。	一行一个。example.com 只含它自己，*.example.com 包含子域名。模块需要的主机名会自动加入。	One per line. example.com is only itself; *.example.com covers subdomains. Hosts that modules need are added automatically.
+模組要開啟 HTTPS 解密才會生效。	模块要开启 HTTPS 解密才会生效。	Modules work only with HTTPS decryption on.
+本地模組	本地模块	Local module
+{0} 個腳本下載失敗	{0} 个脚本下载失败	{0} scripts failed to download
+還沒有模組	还没有模块	No modules yet
+支援 Surge 模組、Loon 插件、Quantumult X 重寫和 Stash 覆寫。模組可以讀取和修改解密的內容，只加入你信任的來源。	支持 Surge 模块、Loon 插件、Quantumult X 重写和 Stash 覆写。模块可以读取和修改解密的内容，只加入你信任的来源。	Supports Surge modules, Loon plugins, Quantumult X rewrites and Stash overrides. Modules can read and change decrypted contents, so add only sources you trust.
+模組	模块	Modules
+更新全部	更新全部	Update all
+新增模組	添加模块	Add module
+這些模組更新失敗：{0}	这些模块更新失败：{0}	These modules could not be updated: {0}
+網址格式不對	网址格式不对	The address is not valid
+這個網址是網頁，不是模組	这个网址是网页，不是模块	This address is a web page, not a module
+從網址	从网址	From an address
+模組內容	模块内容	Module text
+或貼上內容	或粘贴内容	Or paste the text
+作者	作者	Author
+更新時間	更新时间	Updated
+連接 VPN 後可以檢查模組和修改參數。	连接 VPN 后可以检查模块和修改参数。	Connect the VPN to check the module and change its arguments.
+參數	参数	Arguments
+不能使用的部分	不能使用的部分	Parts that do not work
+略過的行	略过的行	Skipped lines
+等待 DNS 查詢…	等待 DNS 查询…	Waiting for DNS queries…
+沒有符合的記錄	没有符合的记录	No matching records
+快取	缓存	Cached
+複製域名	复制域名	Copy domain
+複製結果	复制结果	Copy answers
+DNS 記錄	DNS 记录	DNS log
+搜尋域名或結果	搜索域名或结果	Search domains or answers
+清空	清空	Clear
+抓包與改寫	抓包与改写	Capture and rewrite
+這是非官方的 iOS 版本，介面設計和圖示來自 zzzgydi/verge，核心是 Concord。	这是非官方的 iOS 版本，界面设计和图标来自 zzzgydi/verge，核心是 Concord。	This is an unofficial iOS version. The design and icon come from zzzgydi/verge; the core is Concord.
+正在連接	正在连接	Connecting
+等待管理員批准	等待管理员批准	Waiting for approval by an admin
+子網由 Tailscale 裡的裝置分享，可以不填。出口節點設定後，可以在規則和代理組使用 TAILSCALE。	子网由 Tailscale 里的设备分享，可以不填。出口节点设置后，可以在规则和代理组使用 TAILSCALE。	Subnets are shared by devices in Tailscale and are optional. With an exit node set, rules and groups can use TAILSCALE.
+GEOIP 和 GEOSITE 規則用的國家與網站清單，來自 MetaCubeX/meta-rules-dat。	GEOIP 和 GEOSITE 规则用的国家与网站列表，来自 MetaCubeX/meta-rules-dat。	Country and site lists for GEOIP and GEOSITE rules, from MetaCubeX/meta-rules-dat.
+內核沒有回應	内核没有响应	The core did not answer

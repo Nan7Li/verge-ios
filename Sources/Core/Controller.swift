@@ -75,7 +75,7 @@ struct Controller: Controlling {
     let base: URL
     let secret: String
     private let server: Server
-    private let link: Link
+    private let link: CoreLink
     private var port: Int { server.port }
     private let session: URLSession
 
@@ -84,7 +84,7 @@ struct Controller: Controlling {
         base = url
         secret = server.secret
         self.server = server
-        link = Link(port: server.port + 1, secret: server.secret)
+        link = CoreLink(port: server.port + 1, secret: server.secret)
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 8
         configuration.waitsForConnectivity = false
@@ -237,7 +237,7 @@ struct Controller: Controlling {
         struct Reply: Decodable { var modules: [ModuleState] }
         return try await link.call("mitm.moduleStatus", as: Reply.self).modules
     }
-    func queries() -> AsyncThrowingStream<DNSEntry, Error> { Link.stream(server, "dns.watch") }
+    func queries() -> AsyncThrowingStream<DNSEntry, Error> { CoreLink.stream(server, "dns.watch") }
 
     func traffic() -> AsyncThrowingStream<Traffic, Error> { stream("/traffic") }
     func memory() -> AsyncThrowingStream<Memory, Error> { stream("/memory") }

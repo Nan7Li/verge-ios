@@ -2,7 +2,7 @@ import Foundation
 import Network
 
 /// The app's conversation with the core inside the extension: JSON-RPC, one message per line, the secret first.
-final class Link: @unchecked Sendable {
+final class CoreLink: @unchecked Sendable {
     private let port: Int, secret: String
     private let queue = DispatchQueue(label: "verge.link")
     private var connection: NWConnection?
@@ -107,7 +107,7 @@ final class Link: @unchecked Sendable {
     /// Ends with an error when the connection does. Each stream has its own connection, which ends with it.
     static func stream<T: Decodable & Sendable>(_ server: Server, _ method: String, as: T.Type = T.self) -> AsyncThrowingStream<T, Error> {
         AsyncThrowingStream(bufferingPolicy: .bufferingNewest(500)) { continuation in
-            let link = Link(port: server.port + 1, secret: server.secret)
+            let link = CoreLink(port: server.port + 1, secret: server.secret)
             link.queue.async {
                 let to = link.open()
                 link.endings[0] = { continuation.finish(throwing: error(L("連線中斷"))) }

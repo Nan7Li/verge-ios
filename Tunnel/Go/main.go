@@ -15,9 +15,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/metacubex/chi"
 	"github.com/metacubex/chi/render"
@@ -254,12 +256,13 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 	// The tests open a tunnel of their own, which needs root.
 	test := os.Getenv("VERGE_TUN")
 	if fd > 0 || test != "" {
-		stack := constant.TunGvisor
+		stack, mtu := constant.TunGvisor, uint32(4064)
 		if test != "" {
+			_, _ = fmt.Sscan(os.Getenv("VERGE_MTU"), &mtu)
 			stack = constant.StackTypeMapping[test]
 		}
 		tun = LC.Tun{
-			Enable: true, Device: os.Getenv("VERGE_TUN_NAME"), FileDescriptor: fd, Stack: stack, MTU: 4064,
+			Enable: true, Device: os.Getenv("VERGE_TUN_NAME"), FileDescriptor: fd, Stack: stack, MTU: mtu, RecvMsgX: true, // SendMsgX can freeze the system
 			DNSHijack:    []string{"0.0.0.0:53"},
 			Inet4Address: []netip.Prefix{netip.MustParsePrefix("172.19.0.1/30")},
 			Inet6Address: []netip.Prefix{netip.MustParsePrefix("fdfe:dcba:9876::1/126")},
@@ -278,10 +281,22 @@ func start(home string, fd, port int, secret string, fresh bool) error {
 		return err
 	}
 	loaded = !fresh
+	go giveBack()
 	startAutomation()
 	route.Register(routes)
 	route.ReCreateServer(&route.Config{Addr: fmt.Sprintf("127.0.0.1:%d", port), Secret: secret})
 	return nil
+}
+
+// After many connections the runtime keeps what they used for a long time. iOS counts that as used, so it goes back.
+func giveBack() {
+	sample := []metrics.Sample{{Name: "/memory/classes/heap/free:bytes"}, {Name: "/memory/classes/heap/unused:bytes"}}
+	for range time.Tick(10 * time.Second) {
+		metrics.Read(sample)
+		if sample[0].Value.Uint64()+sample[1].Value.Uint64() > 6<<20 {
+			debug.FreeOSMemory()
+		}
+	}
 }
 
 // The system gives the extension a tunnel but no official way to its descriptor.

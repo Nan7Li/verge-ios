@@ -39,6 +39,11 @@ git checkout -q go.mod go.sum component/geodata/utils.go
 edit component/geodata/utils.go 'singleflight.Group[[]*router.Domain]{StoreResult: true}' 'singleflight.Group[[]*router.Domain]{}'
 edit component/geodata/utils.go 'log.Infoln("Load GeoSite rule: %s", matcherName)' 'log.Infoln("Load GeoSite rule: %s", matcherName); if VergeSite != nil && attrs.IsEmpty() && geoSiteMatcher != "mph" { if data, err := VergeSite(listName); err == nil { return router.NewVergeMatcher(data) } }'
 go get modernc.org/sqlite@v1.50.0 golang.org/x/net@v0.56.0 golang.org/x/sync@v0.21.0 golang.org/x/sys@v0.46.0 github.com/andybalholm/brotli@v1.1.1 github.com/klauspost/compress@v1.18.0 2>/dev/null
+# The database of the capture engine brings a list of all Internet services, which nothing here asks for.
+libc=$(go list -m -f '{{.Dir}}' modernc.org/libc)
+rm -rf "$root/build/libc"; cp -R "$libc" "$root/build/libc"; chmod -R u+w "$root/build/libc"
+perl -0pi -e '$n = s/((?:protocols|services)\s*=\s*`)[^`]*`/$1`/g; die "no lists in netdb" unless $n == 2' "$root/build/libc/honnef.co/go/netdb/netdb.go"
+go mod edit -replace "modernc.org/libc=$root/build/libc"
 tags=with_gvisor,with_low_memory,no_zerotier,no_easytier,no_fake_tcp${VERGE_TAGS:+,$VERGE_TAGS}
 flags=(-trimpath -tags "$tags" -ldflags "-s -w -X github.com/metacubex/mihomo/constant.Version=$version")
 if [ "$1" = ios ]; then

@@ -1,10 +1,10 @@
-name: Diag
-on: {push: {branches: [memory, memory-base]}}
+name: Diagnose
+on: {push: {branches: [memory]}}
 permissions: {contents: read}
 concurrency: {group: "diag-${{ github.ref }}", cancel-in-progress: true}
 jobs:
   bench:
-    strategy: {fail-fast: false, matrix: {stack: [gvisor]}}
+    strategy: {fail-fast: false, matrix: {mtu: [4064, 9000]}}
     runs-on: macos-26
     timeout-minutes: 12
     steps:
@@ -12,5 +12,13 @@ jobs:
       - uses: actions/setup-go@v5
         with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
       - run: VERGE_TAGS=verge_probe bash tools/core.sh host
-      - run: cd build/mihomo && if [ -d ../../Tunnel/Go/router ]; then GEOSITE=$GITHUB_WORKSPACE/build/core/geosite.dat go test -v -run Verge ./component/geodata/router; fi
-      - run: bash tools/bench.sh ${{ matrix.stack }}
+      - run: VERGE_MTU=${{ matrix.mtu }} bash tools/bench.sh gvisor
+  test:
+    strategy: {fail-fast: false, matrix: {test: [memory, capture, features]}}
+    runs-on: macos-26
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: "1.26", cache-dependency-path: tools/core.sh}
+      - run: bash tools/core.sh host && bash tools/${{ matrix.test }}-test.sh

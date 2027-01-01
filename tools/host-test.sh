@@ -2,7 +2,7 @@
 # Runs the extension's part of the core without a tunnel, and asks it what the app asks. Meant for CI.
 set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd); cd "$root"
-swiftc -O -o build/host -import-objc-header Tunnel/Concord.h Tunnel/CoreSession.swift Tunnel/Gate.swift Tunnel/CoreHost.swift Tests/Host/main.swift \
+swiftc -O -o build/host -import-objc-header Tunnel/Concord.h Tunnel/CoreSession.swift Tunnel/Gate.swift Tunnel/CoreHost.swift Tunnel/Automation.swift Tests/Host/main.swift \
   build/core/libconcord-host.a -lc++ -lresolv -liconv -framework Security -framework SystemConfiguration -framework Network
 dir=$(mktemp -d); cp build/core/geo* "$dir"
 build/host "$dir" 19090 test fresh > "$dir/log" 2>&1 & host=$!

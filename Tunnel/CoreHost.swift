@@ -4,6 +4,7 @@ import Foundation
 actor CoreHost {
     static let addresses = (v4: "172.19.0.1", v6: "fdfe:dcba:9876::1", dns: "172.19.0.2", mtu: 4064)
     let client = CoreClient()
+    let automation: Automation
     private let home: URL, port: Int, secret: String
     private var loaded = false
     private var gate: Gate?
@@ -11,7 +12,7 @@ actor CoreHost {
     private var running: URL { home.appending(path: "running.json") }
 
     /// The Clash interface listens on `port`, the core's own sessions on the one after it.
-    init(home: URL, port: Int, secret: String) { self.home = home; self.port = port; self.secret = secret }
+    init(home: URL, port: Int, secret: String) { self.home = home; self.port = port; self.secret = secret; automation = Automation(client: client, home: home) }
 
     /// `fresh`: the app sends the configuration in a moment. Until then nothing may leave the phone unproxied.
     func start(fresh: Bool, dns: [String], tunnel: Int32?) async throws {
@@ -34,9 +35,11 @@ actor CoreHost {
         }
         try await gate.open()
         self.gate = gate
+        await automation.start()
     }
 
     func stop() async {
+        await automation.stop()
         gate?.close()
         _ = try? await client.call("tun.stop")
         _ = try? await client.call("engine.stop")
@@ -60,6 +63,13 @@ actor CoreHost {
             let data = Data(text.utf8)
             if method == "verge.load" { try await apply(data, selection: params["selection"] as? [String: String]) }
             try data.write(to: saved, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            return [:] as [String: Any]
+        case "verge.automation": return try await automation.status
+        case "verge.setAutomation":
+            try await automation.set(JSONSerialization.data(withJSONObject: params), keep: true)
+            return [:] as [String: Any]
+        case "verge.revert":
+            try await automation.revert(params["id"] as? String ?? "")
             return [:] as [String: Any]
         default: throw CoreSession.Failure(message: "unknown method \(method)")
         }

@@ -23,7 +23,7 @@ struct ProfilesView: View {
                     ContentUnavailableView {
                         Label(L("還沒有配置"), systemImage: "doc.text")
                     } description: { Text(L("加入訂閱連結、節點連結或配置檔案，就可以連接。")) } actions: {
-                        Button(L("新增配置")) { adding = true }.buttonStyle(.borderedProminent)
+                        Button { adding = true } label: { Text(L("新增配置")).foregroundStyle(Theme.onPrimary) }.buttonStyle(.borderedProminent).tint(Theme.primary)
                     }
                     .row().listRowSeparator(.hidden)
                 }

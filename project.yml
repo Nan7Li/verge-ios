@@ -15,7 +15,7 @@ targets:
         CFBundleDisplayName: Verge
         CFBundleDevelopmentRegion: zh-Hant
         CFBundleLocalizations: [zh-Hant, zh-Hans, en]
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: "0.2.0"
         CFBundleVersion: "1"
         UILaunchScreen: {}
         CADisableMinimumFrameDurationOnPhone: true
@@ -50,7 +50,7 @@ targets:
       path: Generated/Tunnel.plist
       properties:
         CFBundleDisplayName: Verge
-        CFBundleShortVersionString: "0.1.0"
+        CFBundleShortVersionString: "0.2.0"
         CFBundleVersion: "1"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.networkextension.packet-tunnel

@@ -225,9 +225,9 @@ final class Store {
         }
     }
 
-    @discardableResult
     @ObservationIgnored var closesOnSwitch = false
 
+    @discardableResult
     func select(_ node: String, in group: String) async -> Bool {
         await attempt {
             try await api.select(node, in: group)

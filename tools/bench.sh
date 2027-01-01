@@ -22,11 +22,22 @@ J
 node "$dir/net.js" web "$dir" & web=$!
 node "$dir/net.js" proxy & proxy=$!
 mkfifo "$dir/in"
-sudo -E GODEBUG=inittrace=1,memprofilerate=4096 build/core/verge-core "$dir" 19190 test < "$dir/in" > "$dir/log" 2>&1 &
-exec 9> "$dir/in"
-trap 'sudo pkill -x verge-core; kill $web $proxy 2>/dev/null; true' EXIT
+if [ "${CORE:-}" = concord ]; then
+  name=concord
+  node -e 'const f=process.argv[1],c=JSON.parse(require("fs").readFileSync(f));Object.assign(c,{"external-controller":"127.0.0.1:19190",secret:"test",dns:{enable:true,"enhanced-mode":"fake-ip",nameserver:["223.5.5.5"]},tun:{enable:true,device:"utun123",mtu:4064,"auto-route":false,"auto-detect-interface":false,"inet4-address":["172.19.0.1/30"]}});require("fs").writeFileSync(f,JSON.stringify(c))' "$dir/config.json"
+  cp "$dir/config.json" "$dir/config.yaml"
+  sudo build/concord run -d "$dir" -c "$dir/config.yaml" > "$dir/log" 2>&1 &
+  exec 9> /dev/null
+  echo "no profile for this core" | tee "$dir/idle.txt" "$dir/busy.txt" "$dir/second.txt" > /dev/null
+else
+  name=verge-core
+  sudo -E GODEBUG=inittrace=1,memprofilerate=4096 build/core/verge-core "$dir" 19190 test < "$dir/in" > "$dir/log" 2>&1 &
+  exec 9> "$dir/in"
+fi
+trap 'sudo pkill -x $name; kill $web $proxy 2>/dev/null; true' EXIT
 for _ in $(seq 60); do curl -fs -H 'Authorization: Bearer test' http://127.0.0.1:19190/version >/dev/null && break; sleep .5; done
-core=$(pgrep -x verge-core | tail -1)
+core=$(pgrep -x $name | tail -1)
+[ -n "$core" ] || { cat "$dir/log"; exit 1; }
 sudo route -qn add -net 11.11.11.0/24 -interface $VERGE_TUN_NAME
 size() { echo "$1: $(sudo footprint -p $core | grep -oE "Footprint: [0-9.]+ [KMG]B" | head -1)"; }
 peak() { echo "peak, $1: $(sudo footprint -p $core | grep -oE "phys_footprint_peak: .*")"; }
@@ -45,8 +56,14 @@ for pid in "${pids[@]}"; do wait "$pid" || { tail -20 "$dir/log"; exit 1; }; don
 echo "cpu off" >&9
 echo "1.6 GB in $(node -p "((Date.now()-$start)/1000).toFixed(1)") s, $(node -p "($(seconds)-$before).toFixed(1)") s of CPU"
 size "after the downloads"; peak downloads
-curl -fsS -X PUT -H 'Authorization: Bearer test' --data-binary @"$dir/config.json" http://127.0.0.1:19190/verge/config
+if [ $name = concord ]; then
+  node -e 'console.log(JSON.stringify({payload:require("fs").readFileSync(process.argv[1],"utf8")}))' "$dir/config.json" > "$dir/put"
+  curl -fsS -X PUT -H 'Authorization: Bearer test' -H 'Content-Type: application/json' --data-binary @"$dir/put" 'http://127.0.0.1:19190/configs?force=true'
+else
+  curl -fsS -X PUT -H 'Authorization: Bearer test' --data-binary @"$dir/config.json" http://127.0.0.1:19190/verge/config
+fi
 size "second configuration"; peak "second configuration"; heap second
+[ $name = verge-core ] || { tail -5 "$dir/log"; exit 0; }
 top idle "what stays" 28 -sample_index=inuse_space
 top idle "what stays, by caller" 45 -sample_index=inuse_space -cum
 top cpu "CPU" 30
